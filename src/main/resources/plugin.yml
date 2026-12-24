@@ -1,0 +1,18 @@
+name: TeamRanks
+version: '${version}'
+main: com.teamranks.TeamRanksPlugin
+api-version: '1.21.11'
+description: Team-based competitive ranked SMP plugin with Wipe and Points modes.
+authors:
+  - TeamRanks
+
+commands:
+  tr:
+    description: Main command for TeamRanks.
+    usage: /tr <subcommand>
+    aliases: [teamranks]
+
+permissions:
+  teamranks.admin:
+    description: Allows running TeamRanks admin commands.
+    default: op

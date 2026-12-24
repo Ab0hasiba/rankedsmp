@@ -1,0 +1,176 @@
+package com.teamranks.config;
+
+import org.bukkit.configuration.file.FileConfiguration;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.logging.Logger;
+
+/**
+ * Validated immutable view of all numeric and behavioral settings in config.yml.
+ */
+public record PluginConfig(
+        int maxTeamSize,
+        long rejoinCooldownSeconds,
+        long inviteExpireSeconds,
+        int minNameLength,
+        int maxNameLength,
+        int startPoints,
+        int lowerKillsHigherBase,
+        int lowerKillsHigherPerGap,
+        int higherKillsLowerBase,
+        int higherKillsLowerPerGap,
+        int higherKillsLowerMin,
+        int environmentLoss,
+        long repeatWindowSeconds,
+        List<Double> repeatFactors,
+        double wipeMinOnlineFraction,
+        long wipeAttemptDurationSeconds,
+        long combatTagDurationSeconds,
+        long hazardCreditSeconds,
+        double strengthRankDivisor,
+        double rosterSizePenalty,
+        double baseHearts,
+        double bonusHearts,
+        double potionBonus,
+        double xpBonus,
+        List<Integer> extraSlotsByRank,
+        long holdRewardDurationSeconds,
+        String storageGuiTitle
+) {
+
+    public static PluginConfig load(FileConfiguration cfg, Logger logger) {
+        int maxTeamSize = requireInt(cfg, "teams.max-size", 5, 1, 50, logger);
+        long rejoinCooldown = requireLong(cfg, "teams.rejoin-cooldown-seconds", 86400L, 0L, 365L * 86400L, logger);
+        long inviteExpire = requireLong(cfg, "teams.invite-expire-seconds", 60L, 5L, 3600L, logger);
+        int minNameLen = requireInt(cfg, "teams.min-name-length", 2, 1, 32, logger);
+        int maxNameLen = requireInt(cfg, "teams.max-name-length", 16, minNameLen, 32, logger);
+
+        int startPoints = requireInt(cfg, "points.start-points", 100, 0, 1_000_000, logger);
+        int lkhBase = requireInt(cfg, "points.lower-kills-higher-base", 10, 0, 10_000, logger);
+        int lkhGap = requireInt(cfg, "points.lower-kills-higher-per-gap", 2, 0, 1_000, logger);
+        int hklBase = requireInt(cfg, "points.higher-kills-lower-base", 10, 0, 10_000, logger);
+        int hklGap = requireInt(cfg, "points.higher-kills-lower-per-gap", 2, 0, 1_000, logger);
+        int hklMin = requireInt(cfg, "points.higher-kills-lower-min", 5, 0, 10_000, logger);
+        int envLoss = requireInt(cfg, "points.environment-loss", 5, 0, 10_000, logger);
+        long repeatWindow = requireLong(cfg, "points.repeat-window-seconds", 1800L, 1L, 7L * 86400L, logger);
+
+        List<Double> rawFactors = cfg.getDoubleList("points.repeat-factors");
+        List<Double> repeatFactors = new ArrayList<>();
+        if (rawFactors.isEmpty()) {
+            logger.warning("points.repeat-factors is empty; using defaults [1.0, 0.5, 0.0].");
+            repeatFactors.addAll(List.of(1.0, 0.5, 0.0));
+        } else {
+            for (Double f : rawFactors) {
+                double clamped = Math.max(0.0, Math.min(10.0, f));
+                if (clamped != f) {
+                    logger.warning("Clamped invalid repeat factor " + f + " to " + clamped);
+                }
+                repeatFactors.add(clamped);
+            }
+        }
+
+        double minOnlineFraction = requireDouble(cfg, "wipe.min-online-fraction", 0.5, 0.0, 1.0, logger);
+        long attemptDuration = requireLong(cfg, "wipe.attempt-duration-seconds", 600L, 10L, 86400L, logger);
+
+        long tagDuration = requireLong(cfg, "combat.tag-duration-seconds", 15L, 1L, 600L, logger);
+        long hazardDuration = requireLong(cfg, "combat.hazard-credit-seconds", 300L, 1L, 3600L, logger);
+
+        double strengthDivisor = requireDouble(cfg, "buffs.strength-rank-divisor", 20.0, 1.0, 1000.0, logger);
+        double rosterPenalty = requireDouble(cfg, "buffs.roster-size-penalty", 0.25, 0.0, 10.0, logger);
+        double baseHearts = requireDouble(cfg, "buffs.base-hearts", 10.0, 1.0, 100.0, logger);
+        double bonusHearts = requireDouble(cfg, "buffs.bonus-hearts", 10.0, 0.0, 100.0, logger);
+        double potionBonus = requireDouble(cfg, "buffs.potion-bonus", 1.0, 0.0, 10.0, logger);
+        double xpBonus = requireDouble(cfg, "buffs.xp-bonus", 2.0, 0.0, 20.0, logger);
+
+        List<Integer> rawSlots = cfg.getIntegerList("buffs.extra-slots");
+        List<Integer> extraSlots = new ArrayList<>();
+        if (rawSlots.isEmpty()) {
+            logger.warning("buffs.extra-slots is empty; using defaults [54,54,54,45,45,36,27,27,18,18].");
+            extraSlots.addAll(List.of(54, 54, 54, 45, 45, 36, 27, 27, 18, 18));
+        } else {
+            for (Integer s : rawSlots) {
+                int clamped = Math.max(0, Math.min(54, s));
+                if (clamped != s) {
+                    logger.warning("Clamped invalid extra-slots entry " + s + " to " + clamped);
+                }
+                extraSlots.add(clamped);
+            }
+        }
+
+        long holdDuration = requireLong(cfg, "hold-rewards.duration-seconds", 86400L, 10L, 365L * 86400L, logger);
+        String guiTitle = cfg.getString("storage.gui-title", "<gold>TeamRanks Storage</gold>");
+
+        return new PluginConfig(
+                maxTeamSize,
+                rejoinCooldown,
+                inviteExpire,
+                minNameLen,
+                maxNameLen,
+                startPoints,
+                lkhBase,
+                lkhGap,
+                hklBase,
+                hklGap,
+                hklMin,
+                envLoss,
+                repeatWindow,
+                List.copyOf(repeatFactors),
+                minOnlineFraction,
+                attemptDuration,
+                tagDuration,
+                hazardDuration,
+                strengthDivisor,
+                rosterPenalty,
+                baseHearts,
+                bonusHearts,
+                potionBonus,
+                xpBonus,
+                List.copyOf(extraSlots),
+                holdDuration,
+                guiTitle
+        );
+    }
+
+    private static int requireInt(FileConfiguration cfg, String path, int def, int min, int max, Logger logger) {
+        if (!cfg.isInt(path) && !cfg.isLong(path)) {
+            logger.warning("Missing or invalid integer at '" + path + "'; using default " + def);
+            return def;
+        }
+        int val = cfg.getInt(path, def);
+        if (val < min || val > max) {
+            int clamped = Math.max(min, Math.min(max, val));
+            logger.warning("Config '" + path + "' value " + val + " out of range [" + min + ", " + max + "]; clamped to " + clamped);
+            return clamped;
+        }
+        return val;
+    }
+
+    private static long requireLong(FileConfiguration cfg, String path, long def, long min, long max, Logger logger) {
+        if (!cfg.isInt(path) && !cfg.isLong(path)) {
+            logger.warning("Missing or invalid integer at '" + path + "'; using default " + def);
+            return def;
+        }
+        long val = cfg.getLong(path, def);
+        if (val < min || val > max) {
+            long clamped = Math.max(min, Math.min(max, val));
+            logger.warning("Config '" + path + "' value " + val + " out of range [" + min + ", " + max + "]; clamped to " + clamped);
+            return clamped;
+        }
+        return val;
+    }
+
+    private static double requireDouble(FileConfiguration cfg, String path, double def, double min, double max, Logger logger) {
+        if (!cfg.isDouble(path) && !cfg.isInt(path) && !cfg.isLong(path)) {
+            logger.warning("Missing or invalid number at '" + path + "'; using default " + def);
+            return def;
+        }
+        double val = cfg.getDouble(path, def);
+        if (Double.isNaN(val) || Double.isInfinite(val) || val < min || val > max) {
+            double clamped = Double.isNaN(val) || Double.isInfinite(val) ? def : Math.max(min, Math.min(max, val));
+            logger.warning("Config '" + path + "' value " + val + " out of range [" + min + ", " + max + "]; using " + clamped);
+            return clamped;
+        }
+        return val;
+    }
+}

@@ -1,0 +1,12 @@
+# Hold rewards configuration, keyed by rank (1-based).
+# Item amounts are multiplied by the team's sizeFactor, rounded down, minimum 1.
+# Commands run once per eligible recipient, with {player} replaced by the player's name.
+ranks:
+  1:
+    items:
+      - { material: DIAMOND, amount: 16 }
+    commands:
+      - "xp add {player} 30 levels"
+  2:
+    items:
+      - { material: DIAMOND, amount: 8 }

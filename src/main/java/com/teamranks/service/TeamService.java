@@ -1,0 +1,303 @@
+package com.teamranks.service;
+
+import com.teamranks.config.PluginConfig;
+import com.teamranks.core.CooldownTracker;
+import com.teamranks.core.GameMode;
+import com.teamranks.core.Ladder;
+import com.teamranks.core.Team;
+import com.teamranks.storage.CooldownDataStore;
+import com.teamranks.storage.TeamDataStore;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
+
+/**
+ * Manages teams, invites, roster changes, rejoin cooldowns, and persistence triggers.
+ */
+public final class TeamService {
+
+    private static final Pattern NAME_PATTERN = Pattern.compile("^[A-Za-z0-9_]+$");
+
+    private final Ladder ladder;
+    private final CooldownTracker cooldowns;
+    private final TeamDataStore teamStore;
+    private final CooldownDataStore cooldownStore;
+    private final AsyncSaveQueue saveQueue;
+    private volatile PluginConfig config;
+
+    private GameMode activeMode;
+    private boolean running;
+
+    // Pending invites: inviteeUuid -> (teamId -> expiryMillis)
+    private final Map<UUID, Map<UUID, Long>> pendingInvites = new HashMap<>();
+
+    // Optional roster lock predicate (wired by Wipe mode in Phase 6)
+    private Predicate<UUID> rosterLockCheck = teamId -> false;
+
+    public TeamService(
+            Ladder ladder,
+            CooldownTracker cooldowns,
+            TeamDataStore teamStore,
+            CooldownDataStore cooldownStore,
+            AsyncSaveQueue saveQueue,
+            PluginConfig config
+    ) {
+        this.ladder = ladder;
+        this.cooldowns = cooldowns;
+        this.teamStore = teamStore;
+        this.cooldownStore = cooldownStore;
+        this.saveQueue = saveQueue;
+        this.config = config;
+    }
+
+    public void setConfig(PluginConfig config) {
+        this.config = config;
+    }
+
+    public void setRosterLockCheck(Predicate<UUID> rosterLockCheck) {
+        this.rosterLockCheck = rosterLockCheck == null ? (id -> false) : rosterLockCheck;
+    }
+
+    public boolean isRosterLocked(UUID teamId) {
+        return rosterLockCheck.test(teamId);
+    }
+
+    public Ladder getLadder() {
+        return ladder;
+    }
+
+    public CooldownTracker getCooldowns() {
+        return cooldowns;
+    }
+
+    public GameMode getActiveMode() {
+        return activeMode;
+    }
+
+    public void setActiveMode(GameMode activeMode) {
+        this.activeMode = activeMode;
+    }
+
+    public boolean isRunning() {
+        return running;
+    }
+
+    public void setRunning(boolean running) {
+        this.running = running;
+    }
+
+    public void loadAll() {
+        long now = System.currentTimeMillis();
+        TeamDataStore.LoadedState loaded = teamStore.load();
+        ladder.clear();
+        for (Team team : loaded.teams()) {
+            ladder.addTeam(team);
+        }
+        this.activeMode = loaded.mode();
+        this.running = loaded.running();
+        cooldowns.clearAll();
+        cooldownStore.loadInto(cooldowns, now);
+    }
+
+    public void saveAsync() {
+        long now = System.currentTimeMillis();
+        saveQueue.enqueue(teamStore.getFile(), teamStore.serializeSnapshot(activeMode, running, ladder));
+        saveQueue.enqueue(cooldownStore.getFile(), cooldownStore.serializeSnapshot(cooldowns, now));
+    }
+
+    public void saveNow() {
+        long now = System.currentTimeMillis();
+        saveQueue.writeNow(teamStore.getFile(), teamStore.serializeSnapshot(activeMode, running, ladder));
+        saveQueue.writeNow(cooldownStore.getFile(), cooldownStore.serializeSnapshot(cooldowns, now));
+    }
+
+    public boolean isValidTeamName(String name) {
+        if (name == null) return false;
+        int len = name.length();
+        return len >= config.minNameLength()
+                && len <= config.maxNameLength()
+                && NAME_PATTERN.matcher(name).matches();
+    }
+
+    public Optional<Team> getTeamOf(UUID playerId) {
+        return ladder.getTeamOfPlayer(playerId);
+    }
+
+    public Optional<Team> getTeamByName(String name) {
+        return ladder.getByName(name);
+    }
+
+    public int getRank(UUID teamId) {
+        return ladder.getRank(teamId);
+    }
+
+    public CreateResult createTeam(UUID leaderId, String name) {
+        if (ladder.getTeamOfPlayer(leaderId).isPresent()) {
+            return CreateResult.ALREADY_IN_TEAM;
+        }
+        long now = System.currentTimeMillis();
+        if (cooldowns.isOnCooldown(leaderId, now)) {
+            return CreateResult.ON_COOLDOWN;
+        }
+        if (!isValidTeamName(name)) {
+            return CreateResult.INVALID_NAME;
+        }
+        if (ladder.getByName(name).isPresent()) {
+            return CreateResult.NAME_TAKEN;
+        }
+        int startPoints = (activeMode == GameMode.POINTS && running) ? config.startPoints() : 0;
+        Team team = Team.create(name, leaderId, startPoints);
+        ladder.addTeam(team);
+        saveAsync();
+        return CreateResult.SUCCESS;
+    }
+
+    public InviteResult invitePlayer(UUID inviterId, UUID targetId) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(inviterId);
+        if (opt.isEmpty()) {
+            return InviteResult.NOT_IN_TEAM;
+        }
+        Team team = opt.get();
+        if (!team.isLeader(inviterId)) {
+            return InviteResult.NOT_LEADER;
+        }
+        if (isRosterLocked(team.getId())) {
+            return InviteResult.ROSTER_LOCKED;
+        }
+        if (ladder.getTeamOfPlayer(targetId).isPresent()) {
+            return InviteResult.TARGET_ALREADY_IN_TEAM;
+        }
+        if (team.getRosterSize() >= config.maxTeamSize()) {
+            return InviteResult.TEAM_FULL;
+        }
+        long expiry = System.currentTimeMillis() + config.inviteExpireSeconds() * 1000L;
+        pendingInvites.computeIfAbsent(targetId, k -> new HashMap<>()).put(team.getId(), expiry);
+        return InviteResult.SUCCESS;
+    }
+
+    public AcceptResult acceptInvite(UUID playerId, String teamName) {
+        if (ladder.getTeamOfPlayer(playerId).isPresent()) {
+            return AcceptResult.ALREADY_IN_TEAM;
+        }
+        long now = System.currentTimeMillis();
+        if (cooldowns.isOnCooldown(playerId, now)) {
+            return AcceptResult.ON_COOLDOWN;
+        }
+        Optional<Team> opt = ladder.getByName(teamName);
+        if (opt.isEmpty()) {
+            return AcceptResult.TEAM_NOT_FOUND;
+        }
+        Team team = opt.get();
+        Map<UUID, Long> invites = pendingInvites.get(playerId);
+        Long expiry = invites == null ? null : invites.get(team.getId());
+        if (expiry == null || expiry <= now) {
+            if (invites != null) invites.remove(team.getId());
+            return AcceptResult.NO_INVITE;
+        }
+        if (isRosterLocked(team.getId())) {
+            return AcceptResult.ROSTER_LOCKED;
+        }
+        if (!ladder.addMember(team.getId(), playerId, config.maxTeamSize())) {
+            return AcceptResult.TEAM_FULL;
+        }
+        pendingInvites.remove(playerId);
+        saveAsync();
+        return AcceptResult.SUCCESS;
+    }
+
+    public LeaveResult leaveTeam(UUID playerId) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(playerId);
+        if (opt.isEmpty()) {
+            return LeaveResult.NOT_IN_TEAM;
+        }
+        Team team = opt.get();
+        if (isRosterLocked(team.getId())) {
+            return LeaveResult.ROSTER_LOCKED;
+        }
+        long now = System.currentTimeMillis();
+        if (team.getRosterSize() == 1) {
+            ladder.removeTeam(team.getId());
+            clearInvitesForTeam(team.getId());
+        } else {
+            ladder.removeMember(team.getId(), playerId);
+        }
+        cooldowns.setCooldown(playerId, now, config.rejoinCooldownSeconds() * 1000L);
+        saveAsync();
+        return LeaveResult.SUCCESS;
+    }
+
+    public KickResult kickMember(UUID leaderId, UUID targetId) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(leaderId);
+        if (opt.isEmpty()) {
+            return KickResult.NOT_IN_TEAM;
+        }
+        Team team = opt.get();
+        if (!team.isLeader(leaderId)) {
+            return KickResult.NOT_LEADER;
+        }
+        if (leaderId.equals(targetId)) {
+            return KickResult.CANNOT_KICK_SELF;
+        }
+        if (isRosterLocked(team.getId())) {
+            return KickResult.ROSTER_LOCKED;
+        }
+        if (!team.hasMember(targetId)) {
+            return KickResult.NOT_IN_YOUR_TEAM;
+        }
+        ladder.removeMember(team.getId(), targetId);
+        cooldowns.setCooldown(targetId, System.currentTimeMillis(), config.rejoinCooldownSeconds() * 1000L);
+        saveAsync();
+        return KickResult.SUCCESS;
+    }
+
+    public DisbandResult disbandTeam(UUID leaderId) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(leaderId);
+        if (opt.isEmpty()) {
+            return DisbandResult.NOT_IN_TEAM;
+        }
+        Team team = opt.get();
+        if (!team.isLeader(leaderId)) {
+            return DisbandResult.NOT_LEADER;
+        }
+        if (isRosterLocked(team.getId())) {
+            return DisbandResult.ROSTER_LOCKED;
+        }
+        ladder.removeTeam(team.getId());
+        clearInvitesForTeam(team.getId());
+        saveAsync();
+        return DisbandResult.SUCCESS;
+    }
+
+    public Set<String> getPendingInviteTeamNames(UUID playerId) {
+        long now = System.currentTimeMillis();
+        Map<UUID, Long> invites = pendingInvites.get(playerId);
+        if (invites == null || invites.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> names = new HashSet<>();
+        invites.entrySet().removeIf(e -> e.getValue() <= now);
+        for (UUID teamId : invites.keySet()) {
+            ladder.getById(teamId).ifPresent(t -> names.add(t.getName()));
+        }
+        return names;
+    }
+
+    private void clearInvitesForTeam(UUID teamId) {
+        for (Map<UUID, Long> map : pendingInvites.values()) {
+            map.remove(teamId);
+        }
+    }
+
+    public enum CreateResult { SUCCESS, ALREADY_IN_TEAM, ON_COOLDOWN, INVALID_NAME, NAME_TAKEN }
+    public enum InviteResult { SUCCESS, NOT_IN_TEAM, NOT_LEADER, ROSTER_LOCKED, TARGET_ALREADY_IN_TEAM, TEAM_FULL }
+    public enum AcceptResult { SUCCESS, ALREADY_IN_TEAM, ON_COOLDOWN, TEAM_NOT_FOUND, NO_INVITE, ROSTER_LOCKED, TEAM_FULL }
+    public enum LeaveResult { SUCCESS, NOT_IN_TEAM, ROSTER_LOCKED }
+    public enum KickResult { SUCCESS, NOT_IN_TEAM, NOT_LEADER, CANNOT_KICK_SELF, ROSTER_LOCKED, NOT_IN_YOUR_TEAM }
+    public enum DisbandResult { SUCCESS, NOT_IN_TEAM, NOT_LEADER, ROSTER_LOCKED }
+}
