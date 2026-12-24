@@ -5,14 +5,93 @@ api-version: '1.21.11'
 description: Team-based competitive ranked SMP plugin with Wipe and Points modes.
 authors:
   - TeamRanks
+softdepend:
+  - Vault
+  - PlaceholderAPI
+  - DecentHolograms
 
 commands:
   tr:
     description: Main command for TeamRanks.
     usage: /tr <subcommand>
-    aliases: [teamranks]
+    aliases: [teamranks, team]
+  rank:
+    description: Admin command to manually set or randomly assign team ranks.
+    usage: /rank <set <team> <rank>|start>
+    permission: teamranks.admin
 
 permissions:
   teamranks.admin:
-    description: Allows running TeamRanks admin commands.
+    description: Full admin access for TeamRanks (including /rank and /tr admin).
     default: op
+    children:
+      teamranks.admin.start: true
+      teamranks.admin.stop: true
+      teamranks.admin.reset: true
+      teamranks.admin.setrank: true
+      teamranks.admin.setpoints: true
+      teamranks.admin.reload: true
+      teamranks.admin.create: true
+      teamranks.admin.disband: true
+      teamranks.admin.join: true
+      teamranks.admin.leave: true
+      teamranks.admin.invite: true
+      teamranks.admin.promote: true
+      teamranks.admin.demote: true
+      teamranks.admin.setowner: true
+      teamranks.admin.rename: true
+      teamranks.admin.identity: true
+      teamranks.admin.home: true
+      teamranks.admin.warp: true
+      teamranks.admin.chest: true
+      teamranks.admin.echest: true
+      teamranks.admin.money: true
+      teamranks.admin.points: true
+      teamranks.admin.tp: true
+      teamranks.admin.spy: true
+      teamranks.admin.purge: true
+      teamranks.admin.hologram: true
+      teamranks.admin.version: true
+  teamranks.cmd.create: { default: true }
+  teamranks.cmd.invite: { default: true }
+  teamranks.cmd.accept: { default: true }
+  teamranks.cmd.join: { default: true }
+  teamranks.cmd.leave: { default: true }
+  teamranks.cmd.kick: { default: true }
+  teamranks.cmd.disband: { default: true }
+  teamranks.cmd.open: { default: true }
+  teamranks.cmd.ban: { default: true }
+  teamranks.cmd.unban: { default: true }
+  teamranks.cmd.promote: { default: true }
+  teamranks.cmd.demote: { default: true }
+  teamranks.cmd.setowner: { default: true }
+  teamranks.cmd.name: { default: true }
+  teamranks.cmd.description: { default: true }
+  teamranks.cmd.tag: { default: true }
+  teamranks.cmd.color: { default: true }
+  teamranks.cmd.title: { default: true }
+  teamranks.cmd.list: { default: true }
+  teamranks.cmd.info: { default: true }
+  teamranks.cmd.top: { default: true }
+  teamranks.cmd.rank: { default: true }
+  teamranks.cmd.help: { default: true }
+  teamranks.cmd.chat: { default: true }
+  teamranks.cmd.allychat: { default: true }
+  teamranks.cmd.ally: { default: true }
+  teamranks.cmd.neutral: { default: true }
+  teamranks.cmd.pvp: { default: true }
+  teamranks.cmd.home: { default: true }
+  teamranks.cmd.sethome: { default: true }
+  teamranks.cmd.delhome: { default: true }
+  teamranks.cmd.warp: { default: true }
+  teamranks.cmd.warps: { default: true }
+  teamranks.cmd.setwarp: { default: true }
+  teamranks.cmd.delwarp: { default: true }
+  teamranks.cmd.echest: { default: true }
+  teamranks.cmd.chest: { default: true }
+  teamranks.cmd.bal: { default: true }
+  teamranks.cmd.baltop: { default: true }
+  teamranks.cmd.deposit: { default: true }
+  teamranks.cmd.withdraw: { default: true }
+  teamranks.cmd.storage: { default: true }
+  teamranks.cmd.claim: { default: true }

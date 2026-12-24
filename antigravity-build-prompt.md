@@ -1,13 +1,13 @@
 # Task: build the whole plugin
 
-You are building a Paper plugin from scratch. The full specification is at the end of this prompt. Build all of it, phases 1 to 8.
+You are building a Paper plugin from scratch. The full specification is at the end of this prompt. Build all of it, phases 1 to 10.
 
 ## Rules
 1. The specification is the source of truth. Do not change its numbers or rules. If something is unclear, contradictory or impossible, ask me.
 2. Use only the public Paper/Bukkit API: no NMS, CraftBukkit imports or reflection into the server.
 3. Keep the `core` package free of Bukkit imports and cover it with unit tests.
 4. Check API details and build coordinates in the official Paper docs, not from memory.
-5. Do not copy code or assets from the original Ranked SMP plugin.
+5. Do not copy code or assets from the original Ranked SMP or Better Teams plugins.
 6. Section 8 is out of scope. Treat the defaults in section 9 as decided.
 
 ## How to work
@@ -141,12 +141,47 @@ Maximum roster is 5. Leaving or being kicked starts a 24-hour wait before joinin
 | Command | Who |
 |---|---|
 | `/tr create <name>`, `invite`, `accept`, `leave` | players |
-| `/tr kick <player>`, `disband` | team leader |
+| `/tr kick <player>` | admin and owner |
+| `/tr disband` | owner |
 | `/tr top`, `info [team]`, `storage`, `claim` | players |
 | `/tr start <wipe\|points>`, `stop`, `reset` | `teamranks.admin` |
 | `/tr setrank`, `setpoints`, `reload` | `teamranks.admin` |
 
 Teams created after the start enter at the bottom. A disbanded team's place closes up.
+
+### 4.1 Team features (modelled on Better Teams, written from scratch)
+
+`/team` is an alias for `/tr` and replaces the vanilla `/team` command for players. Roles are owner, admin and member. A role can only kick, ban or change roles below its own.
+
+| Area | Commands | Who |
+|---|---|---|
+| Membership | `join`, `open` (invite-only or open), `ban`, `unban` | join: anyone; open: owner; ban: admin and owner |
+| Roles | `promote`, `demote`, `setowner` | owner |
+| Identity | `name`, `description`, `tag`, `color`, `title` | owner |
+| Information | `list`, `info [team/player]`, `top`, `rank [team]`, `help` | anyone |
+| Chat | `chat`, `allychat` | members |
+| Alliances | `ally`, `neutral` | owner |
+| Friendly fire | `pvp` | admin and owner |
+| Home and warps | `home`, `warp`, `warps` | members |
+| Managing them | `sethome`, `delhome`, `setwarp`, `delwarp` (optional passwords) | admin and owner |
+| Team ender chest | `echest` | members |
+| Chest claims | `chest claim`, `chest remove` | admin and owner |
+| Remove all claims | `chest removeall` | owner |
+| Money (needs Vault) | `bal`, `baltop`, `deposit` | members |
+| Money (needs Vault) | `withdraw` | admin and owner |
+
+Admin commands are under `/tr admin`: create, disband, join, leave, invite, promote, demote, setowner, rename, edit identity, home and warps, chest claims, view echest, money, points, set rank, teleport team, chat spy, purge points, holograms, reload and version.
+
+Also included: a permission node per command, per-command cooldown and cost, teleport warm-up, an editable messages file (English, translatable), PlaceholderAPI placeholders and leaderboard holograms (DecentHolograms). All integrations are optional.
+
+How these fit the ranking rules:
+- **One score:** ladder points are the team score. There is no separate score or paid `rankup`, so rank cannot be bought.
+- **Allies:** kills between allies move no points and cannot open a wipe attempt. A new or ended alliance takes effect after 24 hours.
+- **Teleports:** `home` and `warp` are blocked while combat tagged. A hit during warm-up cancels the teleport.
+- **Open teams:** joining still obeys the roster limit, rejoin cooldown, bans and wipe lock.
+- **Wipe lock:** join, leave, kick, ban and disband are blocked during an open attempt.
+- **Ender chest:** the shared team chest is separate from the per-player ranked storage and is not affected by rank.
+- **Disband:** shared items and money go to the owner, held for `/tr claim` if needed. Claims, warps and holograms are removed.
 
 ## 5. Code layout
 
@@ -164,14 +199,16 @@ Data is stored in YAML: snapshot on the main thread, write off the main thread t
 
 | Phase | Work | Done when |
 |---|---|---|
-| 1 | Project setup, teams, commands, storage | Teams survive a restart |
-| 2 | `core` math and unit tests | Tests in section 7 pass |
-| 3 | Health, potion, XP buffs | Values match the formulas after join, respawn and roster change |
-| 4 | Extra storage | No item loss or duplication on shrink, quit or restart |
-| 5 | Combat tag and points mode | Every row of the death table behaves as listed |
-| 6 | Wipe mode | Success, timeout and logout cases behave as listed |
-| 7 | Hold rewards | Timer restarts, survives restarts and pays once |
-| 8 | Config, messages, version testing | Test matrix passes |
+| 1 | Project setup, teams, roles, commands, permissions, storage | Teams survive a restart |
+| 2 | Chat, alliances, identity, open and banned lists, friendly fire | Role and ally rules pass tests |
+| 3 | Home, warps, team ender chest, chest claims, money | No item or money loss or duplication |
+| 4 | `core` math and unit tests | Tests in section 7 pass |
+| 5 | Health, potion, XP buffs | Values match the formulas after join, respawn and roster change |
+| 6 | Extra storage | No item loss or duplication on shrink, quit or restart |
+| 7 | Combat tag and points mode | Every row of the death table behaves as listed |
+| 8 | Wipe mode | Success, timeout and logout cases behave as listed |
+| 9 | Hold rewards | Timer restarts, survives restarts and pays once |
+| 10 | Placeholders, holograms, messages, config, version testing | Test matrix passes |
 
 ## 7. Testing
 
@@ -180,6 +217,8 @@ Unit tests:
 - Kill amounts at gaps 1, 3 and 10, in both directions.
 - Repeat factor and the 30-minute expiry.
 - A victim with 0, 3 or 5 points.
+- Team features: role hierarchy, ally delay, bans, teleport blocking, disband payout.
+- Claimed chests cannot be opened, broken or drained by hoppers or explosions from outside the team.
 - Hazard credit: owner carried by flow, 5-minute expiry, teammate hazard ignored.
 - Wipe attempt: success, timeout, too few online, repeat death of one member.
 - Hold rewards: rank change restarts the timer, one payout only, late joiners excluded, offline delivery.
@@ -193,12 +232,14 @@ In-game, on each of 1.21.11, 26.1, 26.2, 26.3 and 26.4:
 - `stop` and `reset` remove all health modifiers.
 
 ## 8. Not in this version
-The custom mace, TAB and PlaceholderAPI hooks, rank management GUI and Dragon Egg locator.
+The custom mace, TAB hook, rank management GUI, Dragon Egg locator, the Better Teams extension system, developer API, metadata commands, anchor commands and paid rank-ups.
 
 ## 9. Defaults to confirm
 These were chosen for the plan and are easy to change now:
 - Modes are separate rather than running together.
 - Maximum team size is 5.
+- Ladder points replace Better Teams score, and `rankup` is left out.
+- Allied kills are worth nothing, with a 24-hour alliance delay.
 - Extra storage is per player, not shared by the team.
 - Logging out during a wipe attempt counts as a death.
 - Hold rewards pay once per rank change, to each member, scaled by team size.

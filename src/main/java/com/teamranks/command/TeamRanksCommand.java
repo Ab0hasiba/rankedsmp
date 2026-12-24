@@ -5,7 +5,9 @@ import com.teamranks.config.Messages;
 import com.teamranks.config.PluginConfig;
 import com.teamranks.core.GameMode;
 import com.teamranks.core.Team;
+import com.teamranks.core.TeamRole;
 import com.teamranks.service.AnnouncementService;
+import com.teamranks.service.CommandPolicyService;
 import com.teamranks.service.TeamService;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -23,7 +25,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Root /tr command dispatcher and tab completer.
+ * Root /tr (aliases: /teamranks, /team) command dispatcher and tab completer.
  */
 public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
 
@@ -32,11 +34,18 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
     private final TeamRanksPlugin plugin;
     private final TeamService teams;
     private final AnnouncementService announcements;
+    private final CommandPolicyService policy;
 
-    public TeamRanksCommand(TeamRanksPlugin plugin, TeamService teams, AnnouncementService announcements) {
+    public TeamRanksCommand(
+            TeamRanksPlugin plugin,
+            TeamService teams,
+            AnnouncementService announcements,
+            CommandPolicyService policy
+    ) {
         this.plugin = plugin;
         this.teams = teams;
         this.announcements = announcements;
+        this.policy = policy;
     }
 
     @Override
@@ -56,17 +65,27 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
             case "disband" -> handleDisband(sender, msg);
             case "top" -> handleTop(sender, msg);
             case "info" -> handleInfo(sender, args, msg);
-            case "storage", "claim" -> msg.send(sender, "not-implemented");
-            case "start", "stop", "reset", "setrank", "setpoints" -> {
-                if (!sender.hasPermission(ADMIN_PERM)) {
-                    msg.send(sender, "no-permission");
+            case "admin" -> handleAdminStub(sender, args, msg);
+            case "join", "open", "ban", "unban", "promote", "demote", "setowner",
+                 "name", "description", "tag", "color", "title", "list", "rank",
+                 "chat", "allychat", "ally", "neutral", "pvp",
+                 "home", "sethome", "delhome", "warp", "warps", "setwarp", "delwarp",
+                 "echest", "chest", "bal", "baltop", "deposit", "withdraw",
+                 "storage", "claim" -> {
+                if (!policy.checkPermission(sender, "teamranks.cmd." + sub, msg)) {
                     return true;
                 }
                 msg.send(sender, "not-implemented");
             }
+            case "start", "stop", "reset", "setpoints" -> {
+                if (!policy.checkPermission(sender, "teamranks.admin." + sub, msg)) {
+                    return true;
+                }
+                msg.send(sender, "not-implemented");
+            }
+            case "setrank" -> handleSetRankShortcut(sender, args, msg);
             case "reload" -> {
-                if (!sender.hasPermission(ADMIN_PERM)) {
-                    msg.send(sender, "no-permission");
+                if (!policy.checkPermission(sender, "teamranks.admin.reload", msg)) {
                     return true;
                 }
                 plugin.reloadPluginConfig();
@@ -77,9 +96,60 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
         return true;
     }
 
+    private void handleAdminStub(CommandSender sender, String[] args, Messages msg) {
+        if (!sender.hasPermission(ADMIN_PERM)) {
+            msg.send(sender, "no-permission");
+            return;
+        }
+        if (args.length >= 2 && args[1].equalsIgnoreCase("reload")) {
+            plugin.reloadPluginConfig();
+            msg.send(sender, "reloaded");
+            return;
+        }
+        if (args.length >= 2 && args[1].equalsIgnoreCase("version")) {
+            sender.sendMessage(msg.raw("<gold>TeamRanks</gold> <gray>v" + plugin.getPluginMeta().getVersion() + "</gray>"));
+            return;
+        }
+        msg.send(sender, "not-implemented");
+    }
+
+    private void handleSetRankShortcut(CommandSender sender, String[] args, Messages msg) {
+        if (!policy.checkPermission(sender, "teamranks.admin.setrank", msg)) {
+            return;
+        }
+        if (args.length < 3) {
+            sender.sendMessage(msg.raw("<red>Usage: /tr setrank <team> <rank></red>"));
+            return;
+        }
+        Optional<Team> opt = teams.getTeamByName(args[1]);
+        if (opt.isEmpty()) {
+            msg.send(sender, "team-not-found", Map.of("team", args[1]));
+            return;
+        }
+        int max = teams.getLadder().size();
+        int rank;
+        try {
+            rank = Integer.parseInt(args[2]);
+        } catch (NumberFormatException e) {
+            msg.send(sender, "invalid-rank", Map.of("max", String.valueOf(max)));
+            return;
+        }
+        if (rank < 1 || rank > max) {
+            msg.send(sender, "invalid-rank", Map.of("max", String.valueOf(max)));
+            return;
+        }
+        Team team = opt.get();
+        teams.setRank(team.getId(), rank);
+        msg.send(sender, "rank-set", Map.of("team", team.getName(), "rank", String.valueOf(rank)));
+    }
+
     private void handleCreate(CommandSender sender, String[] args, Messages msg) {
         if (!(sender instanceof Player player)) {
             msg.send(sender, "player-only");
+            return;
+        }
+        if (!policy.checkPermission(player, "teamranks.cmd.create", msg)
+                || !policy.checkCooldown(player, "create", msg)) {
             return;
         }
         if (args.length < 2) {
@@ -89,7 +159,10 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
         PluginConfig cfg = plugin.getPluginConfig();
         String name = args[1];
         switch (teams.createTeam(player.getUniqueId(), name)) {
-            case SUCCESS -> msg.send(player, "team-created", Map.of("team", name));
+            case SUCCESS -> {
+                policy.markUsed(player, "create");
+                msg.send(player, "team-created", Map.of("team", name));
+            }
             case ALREADY_IN_TEAM -> msg.send(player, "already-in-team");
             case ON_COOLDOWN -> sendCooldown(player, msg);
             case INVALID_NAME -> msg.send(player, "invalid-team-name", Map.of(
@@ -103,6 +176,9 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
     private void handleInvite(CommandSender sender, String[] args, Messages msg) {
         if (!(sender instanceof Player player)) {
             msg.send(sender, "player-only");
+            return;
+        }
+        if (!policy.checkPermission(player, "teamranks.cmd.invite", msg)) {
             return;
         }
         if (args.length < 2) {
@@ -122,8 +198,9 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
                 msg.send(target, "invite-received", Map.of("team", team.getName()));
             }
             case NOT_IN_TEAM -> msg.send(player, "not-in-team");
-            case NOT_LEADER -> msg.send(player, "not-leader");
+            case NOT_AUTHORIZED -> msg.send(player, "not-admin-or-owner");
             case ROSTER_LOCKED -> msg.send(player, "roster-locked");
+            case TARGET_BANNED -> msg.send(player, "team-banned", Map.of("team", teams.getTeamOf(player.getUniqueId()).map(Team::getName).orElse("")));
             case TARGET_ALREADY_IN_TEAM -> msg.send(player, "already-in-team");
             case TEAM_FULL -> msg.send(player, "team-full", Map.of("max", String.valueOf(plugin.getPluginConfig().maxTeamSize())));
         }
@@ -132,6 +209,9 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
     private void handleAccept(CommandSender sender, String[] args, Messages msg) {
         if (!(sender instanceof Player player)) {
             msg.send(sender, "player-only");
+            return;
+        }
+        if (!policy.checkPermission(player, "teamranks.cmd.accept", msg)) {
             return;
         }
         if (args.length < 2) {
@@ -151,6 +231,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
             case ALREADY_IN_TEAM -> msg.send(player, "already-in-team");
             case ON_COOLDOWN -> sendCooldown(player, msg);
             case TEAM_NOT_FOUND -> msg.send(player, "team-not-found", Map.of("team", teamName));
+            case BANNED -> msg.send(player, "team-banned", Map.of("team", teamName));
             case NO_INVITE -> msg.send(player, "no-invite", Map.of("team", teamName));
             case ROSTER_LOCKED -> msg.send(player, "roster-locked");
             case TEAM_FULL -> msg.send(player, "team-full", Map.of("max", String.valueOf(plugin.getPluginConfig().maxTeamSize())));
@@ -160,6 +241,9 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
     private void handleLeave(CommandSender sender, Messages msg) {
         if (!(sender instanceof Player player)) {
             msg.send(sender, "player-only");
+            return;
+        }
+        if (!policy.checkPermission(player, "teamranks.cmd.leave", msg)) {
             return;
         }
         Optional<Team> before = teams.getTeamOf(player.getUniqueId());
@@ -187,6 +271,9 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
     private void handleKick(CommandSender sender, String[] args, Messages msg) {
         if (!(sender instanceof Player player)) {
             msg.send(sender, "player-only");
+            return;
+        }
+        if (!policy.checkPermission(player, "teamranks.cmd.kick", msg)) {
             return;
         }
         if (args.length < 2) {
@@ -219,7 +306,8 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
                 }
             }
             case NOT_IN_TEAM -> msg.send(player, "not-in-team");
-            case NOT_LEADER -> msg.send(player, "not-leader");
+            case NOT_AUTHORIZED -> msg.send(player, "not-admin-or-owner");
+            case ROLE_TOO_HIGH -> msg.send(player, "cannot-target-role");
             case CANNOT_KICK_SELF -> msg.send(player, "cannot-kick-self");
             case ROSTER_LOCKED -> msg.send(player, "roster-locked");
             case NOT_IN_YOUR_TEAM -> msg.send(player, "player-not-found", Map.of("player", args[1]));
@@ -231,21 +319,27 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
             msg.send(sender, "player-only");
             return;
         }
+        if (!policy.checkPermission(player, "teamranks.cmd.disband", msg)) {
+            return;
+        }
         Optional<Team> before = teams.getTeamOf(player.getUniqueId());
         TeamService.DisbandResult res = teams.disbandTeam(player.getUniqueId());
         switch (res) {
             case SUCCESS -> before.ifPresent(team ->
                     announcements.sendToTeam(team, msg.get("team-disbanded", Map.of("team", team.getName()))));
             case NOT_IN_TEAM -> msg.send(player, "not-in-team");
-            case NOT_LEADER -> msg.send(player, "not-leader");
+            case NOT_OWNER -> msg.send(player, "not-leader");
             case ROSTER_LOCKED -> msg.send(player, "roster-locked");
         }
     }
 
     private void handleTop(CommandSender sender, Messages msg) {
+        if (!policy.checkPermission(sender, "teamranks.cmd.top", msg)) {
+            return;
+        }
         List<Team> ordered = teams.getLadder().getOrderedTeams();
         if (ordered.isEmpty()) {
-            sender.sendMessage(msg.raw("<gray>No teams exist yet.</gray>"));
+            msg.send(sender, "no-teams");
             return;
         }
         String modeLabel = teams.getActiveMode() == null
@@ -264,9 +358,18 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
     }
 
     private void handleInfo(CommandSender sender, String[] args, Messages msg) {
+        if (!policy.checkPermission(sender, "teamranks.cmd.info", msg)) {
+            return;
+        }
         Optional<Team> opt;
         if (args.length >= 2) {
             opt = teams.getTeamByName(args[1]);
+            if (opt.isEmpty()) {
+                OfflinePlayer p = findOfflinePlayer(args[1]);
+                if (p != null) {
+                    opt = teams.getTeamOf(p.getUniqueId());
+                }
+            }
             if (opt.isEmpty()) {
                 msg.send(sender, "team-not-found", Map.of("team", args[1]));
                 return;
@@ -284,33 +387,35 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
 
         Team team = opt.get();
         int rank = teams.getRank(team.getId());
-        String leaderName = nameOf(team.getLeaderId());
-        List<String> memberNames = new ArrayList<>();
+        String ownerName = nameOf(team.getOwnerId());
+        List<String> memberLabels = new ArrayList<>();
         for (UUID m : team.getMembers()) {
-            memberNames.add(nameOf(m));
+            TeamRole role = team.getRole(m);
+            String tag = role == TeamRole.OWNER ? "*" : (role == TeamRole.ADMIN ? "+" : "");
+            memberLabels.add(tag + nameOf(m));
         }
         sender.sendMessage(msg.raw("<gold><bold>" + team.getName() + "</bold></gold> <gray>(Rank #" + rank + ")</gray>"));
-        sender.sendMessage(msg.parse("<gray>Leader:</gray> <yellow>" + leaderName + "</yellow>"));
+        sender.sendMessage(msg.parse("<gray>Owner:</gray> <yellow>" + ownerName + "</yellow> <gray>| Open:</gray> <white>" + (team.isOpen() ? "Yes" : "No") + "</white>"));
         sender.sendMessage(msg.parse("<gray>Members (" + team.getRosterSize() + "/" + plugin.getPluginConfig().maxTeamSize()
-                + "):</gray> <white>" + String.join(", ", memberNames) + "</white>"));
+                + "):</gray> <white>" + String.join(", ", memberLabels) + "</white>"));
         if (teams.getActiveMode() == GameMode.POINTS) {
             sender.sendMessage(msg.parse("<gray>Points:</gray> <aqua>" + team.getPoints() + "</aqua>"));
         }
     }
 
     private void sendHelp(CommandSender sender, Messages msg) {
-        sender.sendMessage(msg.raw("<gold><bold>TeamRanks Commands</bold></gold>"));
+        sender.sendMessage(msg.raw("<gold><bold>TeamRanks Commands</bold></gold> <gray>(alias: /team)</gray>"));
         sender.sendMessage(msg.parse("<yellow>/tr create <name></yellow> <gray>- Create a team</gray>"));
-        sender.sendMessage(msg.parse("<yellow>/tr invite <player></yellow> <gray>- Invite a player</gray>"));
+        sender.sendMessage(msg.parse("<yellow>/tr invite <player></yellow> <gray>- Invite a player (admin/owner)</gray>"));
         sender.sendMessage(msg.parse("<yellow>/tr accept <team></yellow> <gray>- Accept a team invite</gray>"));
         sender.sendMessage(msg.parse("<yellow>/tr leave</yellow> <gray>- Leave your current team</gray>"));
-        sender.sendMessage(msg.parse("<yellow>/tr kick <player></yellow> <gray>- Kick a member (leader)</gray>"));
-        sender.sendMessage(msg.parse("<yellow>/tr disband</yellow> <gray>- Disband your team (leader)</gray>"));
+        sender.sendMessage(msg.parse("<yellow>/tr kick <player></yellow> <gray>- Kick a lower-role member (admin/owner)</gray>"));
+        sender.sendMessage(msg.parse("<yellow>/tr disband</yellow> <gray>- Disband your team (owner)</gray>"));
         sender.sendMessage(msg.parse("<yellow>/tr top</yellow> <gray>- View team rankings</gray>"));
-        sender.sendMessage(msg.parse("<yellow>/tr info [team]</yellow> <gray>- View team details</gray>"));
-        sender.sendMessage(msg.parse("<yellow>/tr storage | claim</yellow> <gray>- Extra storage & rewards</gray>"));
+        sender.sendMessage(msg.parse("<yellow>/tr info [team|player]</yellow> <gray>- View team details</gray>"));
         if (sender.hasPermission(ADMIN_PERM)) {
-            sender.sendMessage(msg.parse("<red>/tr start <wipe|points> | stop | reset | setrank | setpoints | reload</red>"));
+            sender.sendMessage(msg.parse("<red>/rank set <team> <rank> | /rank start</red> <gray>- Manual/random ranks</gray>"));
+            sender.sendMessage(msg.parse("<red>/tr admin <subcommand> | reload</red>"));
         }
     }
 
@@ -323,8 +428,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
     private OfflinePlayer findOfflinePlayer(String name) {
         Player online = Bukkit.getPlayerExact(name);
         if (online != null) return online;
-        OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(name);
-        return cached;
+        return Bukkit.getOfflinePlayerIfCached(name);
     }
 
     private String nameOf(UUID id) {
@@ -336,10 +440,11 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
             List<String> subs = new ArrayList<>(List.of(
-                    "create", "invite", "accept", "leave", "kick", "disband", "top", "info", "storage", "claim", "help"
+                    "create", "invite", "accept", "join", "leave", "kick", "disband",
+                    "top", "info", "list", "rank", "storage", "claim", "help"
             ));
             if (sender.hasPermission(ADMIN_PERM)) {
-                subs.addAll(List.of("start", "stop", "reset", "setrank", "setpoints", "reload"));
+                subs.addAll(List.of("admin", "start", "stop", "reset", "setrank", "setpoints", "reload"));
             }
             return filterPrefix(subs, args[0]);
         }
@@ -363,6 +468,9 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
                 case "info", "setrank", "setpoints" -> filterPrefix(teamNames(), args[1]);
                 case "start" -> sender.hasPermission(ADMIN_PERM)
                         ? filterPrefix(List.of("wipe", "points"), args[1])
+                        : List.of();
+                case "admin" -> sender.hasPermission(ADMIN_PERM)
+                        ? filterPrefix(List.of("reload", "version"), args[1])
                         : List.of();
                 default -> List.of();
             };

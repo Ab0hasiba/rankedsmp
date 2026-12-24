@@ -1,9 +1,13 @@
 package com.teamranks.config;
 
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.logging.Logger;
 
 /**
@@ -15,6 +19,13 @@ public record PluginConfig(
         long inviteExpireSeconds,
         int minNameLength,
         int maxNameLength,
+        int maxTagLength,
+        int maxDescriptionLength,
+        long allianceChangeDelaySeconds,
+        long teleportWarmupSeconds,
+        int maxClaimsPerTeam,
+        Map<String, Long> commandCooldownSeconds,
+        Map<String, Double> commandCosts,
         int startPoints,
         int lowerKillsHigherBase,
         int lowerKillsHigherPerGap,
@@ -36,8 +47,17 @@ public record PluginConfig(
         double xpBonus,
         List<Integer> extraSlotsByRank,
         long holdRewardDurationSeconds,
-        String storageGuiTitle
+        String storageGuiTitle,
+        String echestGuiTitle
 ) {
+
+    public long getCommandCooldown(String subcommand) {
+        return commandCooldownSeconds.getOrDefault(subcommand.toLowerCase(Locale.ROOT), 0L);
+    }
+
+    public double getCommandCost(String subcommand) {
+        return commandCosts.getOrDefault(subcommand.toLowerCase(Locale.ROOT), 0.0);
+    }
 
     public static PluginConfig load(FileConfiguration cfg, Logger logger) {
         int maxTeamSize = requireInt(cfg, "teams.max-size", 5, 1, 50, logger);
@@ -45,6 +65,33 @@ public record PluginConfig(
         long inviteExpire = requireLong(cfg, "teams.invite-expire-seconds", 60L, 5L, 3600L, logger);
         int minNameLen = requireInt(cfg, "teams.min-name-length", 2, 1, 32, logger);
         int maxNameLen = requireInt(cfg, "teams.max-name-length", 16, minNameLen, 32, logger);
+        int maxTagLen = requireInt(cfg, "teams.max-tag-length", 6, 1, 16, logger);
+        int maxDescLen = requireInt(cfg, "teams.max-description-length", 80, 1, 256, logger);
+
+        long allianceDelay = requireLong(cfg, "alliances.change-delay-seconds", 86400L, 0L, 365L * 86400L, logger);
+        long warmupSeconds = requireLong(cfg, "teleports.warmup-seconds", 5L, 0L, 120L, logger);
+        int maxClaims = requireInt(cfg, "claims.max-per-team", 25, 0, 10_000, logger);
+
+        Map<String, Long> cmdCooldowns = new HashMap<>();
+        ConfigurationSection cdSec = cfg.getConfigurationSection("commands.cooldowns");
+        if (cdSec != null) {
+            for (String key : cdSec.getKeys(false)) {
+                long v = Math.max(0L, cdSec.getLong(key, 0L));
+                cmdCooldowns.put(key.toLowerCase(Locale.ROOT), v);
+            }
+        }
+        Map<String, Double> cmdCosts = new HashMap<>();
+        ConfigurationSection costSec = cfg.getConfigurationSection("commands.costs");
+        if (costSec != null) {
+            for (String key : costSec.getKeys(false)) {
+                double v = costSec.getDouble(key, 0.0);
+                if (Double.isNaN(v) || Double.isInfinite(v) || v < 0.0) {
+                    logger.warning("Invalid command cost for '" + key + "': " + v + "; using 0.0");
+                    v = 0.0;
+                }
+                cmdCosts.put(key.toLowerCase(Locale.ROOT), v);
+            }
+        }
 
         int startPoints = requireInt(cfg, "points.start-points", 100, 0, 1_000_000, logger);
         int lkhBase = requireInt(cfg, "points.lower-kills-higher-base", 10, 0, 10_000, logger);
@@ -100,6 +147,7 @@ public record PluginConfig(
 
         long holdDuration = requireLong(cfg, "hold-rewards.duration-seconds", 86400L, 10L, 365L * 86400L, logger);
         String guiTitle = cfg.getString("storage.gui-title", "<gold>TeamRanks Storage</gold>");
+        String echestTitle = cfg.getString("storage.echest-title", "<dark_purple>Team Ender Chest</dark_purple>");
 
         return new PluginConfig(
                 maxTeamSize,
@@ -107,6 +155,13 @@ public record PluginConfig(
                 inviteExpire,
                 minNameLen,
                 maxNameLen,
+                maxTagLen,
+                maxDescLen,
+                allianceDelay,
+                warmupSeconds,
+                maxClaims,
+                Map.copyOf(cmdCooldowns),
+                Map.copyOf(cmdCosts),
                 startPoints,
                 lkhBase,
                 lkhGap,
@@ -128,7 +183,8 @@ public record PluginConfig(
                 xpBonus,
                 List.copyOf(extraSlots),
                 holdDuration,
-                guiTitle
+                guiTitle,
+                echestTitle
         );
     }
 

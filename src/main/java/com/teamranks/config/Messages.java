@@ -3,23 +3,27 @@ package com.teamranks.config;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.command.CommandSender;
-import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 
 /**
- * Loads MiniMessage templates from config.yml and renders them safely with placeholder replacement.
+ * Loads editable MiniMessage templates from messages.yml and renders them safely.
  */
 public final class Messages {
 
     private static final MiniMessage MM = MiniMessage.miniMessage();
 
-    private final FileConfiguration config;
+    private final YamlConfiguration config;
     private final String prefix;
 
-    public Messages(FileConfiguration config) {
-        this.config = config;
-        this.prefix = config.getString("messages.prefix", "<dark_gray>[<gold>TeamRanks</gold>]</dark_gray> ");
+    public Messages(Path messagesFile) {
+        this.config = Files.exists(messagesFile)
+                ? YamlConfiguration.loadConfiguration(messagesFile.toFile())
+                : new YamlConfiguration();
+        this.prefix = config.getString("prefix", "<dark_gray>[<gold>TeamRanks</gold>]</dark_gray> ");
     }
 
     public Component parse(String raw) {
@@ -31,7 +35,7 @@ public final class Messages {
     }
 
     public Component get(String key, Map<String, String> placeholders) {
-        String template = config.getString("messages." + key, "<red>Missing message: " + key + "</red>");
+        String template = config.getString(key, "<red>Missing message: " + key + "</red>");
         for (Map.Entry<String, String> entry : placeholders.entrySet()) {
             template = template.replace("{" + entry.getKey() + "}", escapeMiniMessage(entry.getValue()));
         }
