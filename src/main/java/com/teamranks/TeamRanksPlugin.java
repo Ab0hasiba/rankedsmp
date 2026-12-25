@@ -7,13 +7,22 @@ import com.teamranks.config.PluginConfig;
 import com.teamranks.core.CooldownTracker;
 import com.teamranks.core.Ladder;
 import com.teamranks.listener.ChatListener;
+import com.teamranks.listener.ChestClaimListener;
+import com.teamranks.listener.TeamEnderChestListener;
 import com.teamranks.listener.TeamPvpListener;
+import com.teamranks.listener.TeleportCancelListener;
 import com.teamranks.service.AnnouncementService;
 import com.teamranks.service.AsyncSaveQueue;
 import com.teamranks.service.ChatService;
+import com.teamranks.service.ChestClaimService;
 import com.teamranks.service.CommandPolicyService;
+import com.teamranks.service.EconomyService;
+import com.teamranks.service.TeamEnderChestService;
 import com.teamranks.service.TeamService;
+import com.teamranks.service.TeleportService;
+import com.teamranks.storage.ChestClaimDataStore;
 import com.teamranks.storage.CooldownDataStore;
+import com.teamranks.storage.EnderChestDataStore;
 import com.teamranks.storage.TeamDataStore;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -30,6 +39,10 @@ public final class TeamRanksPlugin extends JavaPlugin {
     private AsyncSaveQueue saveQueue;
     private CommandPolicyService policyService;
     private ChatService chatService;
+    private TeleportService teleportService;
+    private TeamEnderChestService enderChestService;
+    private ChestClaimService chestClaimService;
+    private EconomyService economyService;
     private TeamService teamService;
     private AnnouncementService announcementService;
 
@@ -46,6 +59,17 @@ public final class TeamRanksPlugin extends JavaPlugin {
         this.announcementService = new AnnouncementService();
         this.policyService = new CommandPolicyService(pluginConfig);
         this.chatService = new ChatService();
+        this.teleportService = new TeleportService(this, pluginConfig, messages);
+        this.teleportService.start();
+        this.economyService = new EconomyService(this);
+
+        EnderChestDataStore echestStore = new EnderChestDataStore(dataDir, getLogger());
+        this.enderChestService = new TeamEnderChestService(echestStore, saveQueue, pluginConfig, messages);
+        this.enderChestService.loadAll();
+
+        ChestClaimDataStore claimStore = new ChestClaimDataStore(dataDir, getLogger());
+        this.chestClaimService = new ChestClaimService(claimStore, saveQueue, pluginConfig);
+        this.chestClaimService.loadAll();
 
         TeamDataStore teamStore = new TeamDataStore(dataDir, getLogger());
         CooldownDataStore cooldownStore = new CooldownDataStore(dataDir, getLogger());
@@ -61,7 +85,11 @@ public final class TeamRanksPlugin extends JavaPlugin {
 
         PluginCommand tr = getCommand("tr");
         if (tr != null) {
-            TeamRanksCommand executor = new TeamRanksCommand(this, teamService, chatService, announcementService, policyService);
+            TeamRanksCommand executor = new TeamRanksCommand(
+                    this, teamService, chatService, teleportService,
+                    enderChestService, chestClaimService, economyService,
+                    announcementService, policyService
+            );
             tr.setExecutor(executor);
             tr.setTabCompleter(executor);
         } else {
@@ -71,6 +99,10 @@ public final class TeamRanksPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(
                 new ChatListener(this, teamService, chatService, announcementService, messages), this);
         getServer().getPluginManager().registerEvents(new TeamPvpListener(teamService), this);
+        getServer().getPluginManager().registerEvents(
+                new ChestClaimListener(chestClaimService, teamService, messages), this);
+        getServer().getPluginManager().registerEvents(new TeleportCancelListener(teleportService), this);
+        getServer().getPluginManager().registerEvents(new TeamEnderChestListener(enderChestService), this);
 
         PluginCommand rank = getCommand("rank");
         if (rank != null) {
@@ -86,6 +118,15 @@ public final class TeamRanksPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (teleportService != null) {
+            teleportService.stop();
+        }
+        if (enderChestService != null) {
+            enderChestService.saveNow();
+        }
+        if (chestClaimService != null) {
+            chestClaimService.saveNow();
+        }
         if (teamService != null) {
             teamService.saveNow();
         }
@@ -104,6 +145,15 @@ public final class TeamRanksPlugin extends JavaPlugin {
         }
         if (policyService != null) {
             policyService.setConfig(pluginConfig);
+        }
+        if (teleportService != null) {
+            teleportService.setConfig(pluginConfig, messages);
+        }
+        if (enderChestService != null) {
+            enderChestService.setConfig(pluginConfig, messages);
+        }
+        if (chestClaimService != null) {
+            chestClaimService.setConfig(pluginConfig);
         }
     }
 

@@ -8,8 +8,12 @@ import com.teamranks.core.Team;
 import com.teamranks.core.TeamRole;
 import com.teamranks.service.AnnouncementService;
 import com.teamranks.service.ChatService;
+import com.teamranks.service.ChestClaimService;
 import com.teamranks.service.CommandPolicyService;
+import com.teamranks.service.EconomyService;
+import com.teamranks.service.TeamEnderChestService;
 import com.teamranks.service.TeamService;
+import com.teamranks.service.TeleportService;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
@@ -38,20 +42,32 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
     private final AnnouncementService announcements;
     private final CommandPolicyService policy;
     private final TeamSocialCommands social;
+    private final TeamWorldCommands world;
+    private final TeamEnderChestService echests;
+    private final ChestClaimService claims;
+    private final EconomyService economy;
 
     public TeamRanksCommand(
             TeamRanksPlugin plugin,
             TeamService teams,
             ChatService chat,
+            TeleportService teleports,
+            TeamEnderChestService echests,
+            ChestClaimService claims,
+            EconomyService economy,
             AnnouncementService announcements,
             CommandPolicyService policy
     ) {
         this.plugin = plugin;
         this.teams = teams;
         this.chat = chat;
+        this.echests = echests;
+        this.claims = claims;
+        this.economy = economy;
         this.announcements = announcements;
         this.policy = policy;
         this.social = new TeamSocialCommands(plugin, teams, chat, announcements, policy);
+        this.world = new TeamWorldCommands(plugin, teams, teleports, echests, claims, economy, policy);
     }
 
     @Override
@@ -72,9 +88,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
             case "top" -> handleTop(sender, msg);
             case "info" -> handleInfo(sender, args, msg);
             case "admin" -> handleAdminStub(sender, args, msg);
-            case "home", "sethome", "delhome", "warp", "warps", "setwarp", "delwarp",
-                 "echest", "chest", "bal", "baltop", "deposit", "withdraw",
-                 "storage", "claim" -> {
+            case "storage", "claim" -> {
                 if (!policy.checkPermission(sender, "teamranks.cmd." + sub, msg)) {
                     return true;
                 }
@@ -95,7 +109,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
                 msg.send(sender, "reloaded");
             }
             default -> {
-                if (!social.handle(sender, sub, args, msg)) {
+                if (!social.handle(sender, sub, args, msg) && !world.handle(sender, sub, args, msg)) {
                     msg.send(sender, "unknown-subcommand");
                 }
             }
@@ -338,11 +352,27 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
         Optional<Team> before = teams.getTeamOf(player.getUniqueId());
         TeamService.DisbandResult res = teams.disbandTeam(player.getUniqueId());
         switch (res) {
-            case SUCCESS -> before.ifPresent(team ->
-                    announcements.sendToTeam(team, msg.get("team-disbanded", Map.of("team", team.getName()))));
+            case SUCCESS -> before.ifPresent(team -> {
+                handleDisbandPayout(player, team);
+                announcements.sendToTeam(team, msg.get("team-disbanded", Map.of("team", team.getName())));
+            });
             case NOT_IN_TEAM -> msg.send(player, "not-in-team");
             case NOT_OWNER -> msg.send(player, "not-leader");
             case ROSTER_LOCKED -> msg.send(player, "roster-locked");
+        }
+    }
+
+    private void handleDisbandPayout(Player owner, Team team) {
+        claims.removeAllForTeam(team.getId());
+        for (var item : echests.removeAndDrain(team.getId())) {
+            var leftover = owner.getInventory().addItem(item);
+            for (var drop : leftover.values()) {
+                owner.getWorld().dropItemNaturally(owner.getLocation(), drop);
+            }
+        }
+        if (team.getBalance() > 0 && economy.isAvailable()) {
+            economy.deposit(owner, team.getBalance());
+            team.setBalance(0.0);
         }
     }
 
@@ -454,7 +484,12 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
         if (args.length == 1) {
             List<String> subs = new ArrayList<>(List.of(
                     "create", "invite", "accept", "join", "leave", "kick", "disband",
-                    "top", "info", "list", "rank", "storage", "claim", "help"
+                    "open", "ban", "unban", "promote", "demote", "setowner",
+                    "name", "description", "tag", "color", "title",
+                    "top", "info", "list", "rank", "chat", "allychat", "ally", "neutral", "pvp",
+                    "home", "sethome", "delhome", "warp", "warps", "setwarp", "delwarp",
+                    "echest", "chest", "bal", "baltop", "deposit", "withdraw",
+                    "storage", "claim", "help"
             ));
             if (sender.hasPermission(ADMIN_PERM)) {
                 subs.addAll(List.of("admin", "start", "stop", "reset", "setrank", "setpoints", "reload"));
