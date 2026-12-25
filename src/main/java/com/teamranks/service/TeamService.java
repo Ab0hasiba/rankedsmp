@@ -46,6 +46,9 @@ public final class TeamService {
     // Optional roster lock predicate (wired by Wipe mode in Phase 8)
     private Predicate<UUID> rosterLockCheck = teamId -> false;
 
+    // Optional hook fired whenever ranks, rosters, or running state change (wired to BuffService & RewardService)
+    private Runnable onRosterOrRankChange = () -> {};
+
     public TeamService(
             Ladder ladder,
             CooldownTracker cooldowns,
@@ -68,6 +71,14 @@ public final class TeamService {
 
     public void setRosterLockCheck(Predicate<UUID> rosterLockCheck) {
         this.rosterLockCheck = rosterLockCheck == null ? (id -> false) : rosterLockCheck;
+    }
+
+    public void setOnRosterOrRankChange(Runnable onRosterOrRankChange) {
+        this.onRosterOrRankChange = onRosterOrRankChange == null ? (() -> {}) : onRosterOrRankChange;
+    }
+
+    private void notifyChanged() {
+        onRosterOrRankChange.run();
     }
 
     public boolean isRosterLocked(UUID teamId) {
@@ -177,6 +188,7 @@ public final class TeamService {
         }
         ladder.moveToRank(teamId, targetRank);
         saveAsync();
+        notifyChanged();
         return true;
     }
 
@@ -189,6 +201,7 @@ public final class TeamService {
         }
         ladder.shuffle(random, null);
         saveAsync();
+        notifyChanged();
         return ladder.size();
     }
 
@@ -210,6 +223,7 @@ public final class TeamService {
         Team team = Team.create(name, ownerId, startPoints);
         ladder.addTeam(team);
         saveAsync();
+        notifyChanged();
         return CreateResult.SUCCESS;
     }
 
@@ -269,6 +283,7 @@ public final class TeamService {
         }
         pendingInvites.remove(playerId);
         saveAsync();
+        notifyChanged();
         return AcceptResult.SUCCESS;
     }
 
@@ -291,6 +306,7 @@ public final class TeamService {
         }
         cooldowns.setCooldown(playerId, now, config.rejoinCooldownSeconds() * 1000L);
         saveAsync();
+        notifyChanged();
         return LeaveResult.SUCCESS;
     }
 
@@ -320,6 +336,7 @@ public final class TeamService {
         ladder.removeMember(team.getId(), targetId);
         cooldowns.setCooldown(targetId, System.currentTimeMillis(), config.rejoinCooldownSeconds() * 1000L);
         saveAsync();
+        notifyChanged();
         return KickResult.SUCCESS;
     }
 
@@ -339,6 +356,7 @@ public final class TeamService {
         alliances.removeTeam(team.getId());
         clearInvitesForTeam(team.getId());
         saveAsync();
+        notifyChanged();
         return DisbandResult.SUCCESS;
     }
 
@@ -369,6 +387,7 @@ public final class TeamService {
         }
         pendingInvites.remove(playerId);
         saveAsync();
+        notifyChanged();
         return JoinResult.SUCCESS;
     }
 
@@ -408,6 +427,7 @@ public final class TeamService {
         }
         team.ban(targetId);
         saveAsync();
+        notifyChanged();
         return BanResult.SUCCESS;
     }
 

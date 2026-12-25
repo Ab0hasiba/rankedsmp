@@ -6,6 +6,7 @@ import com.teamranks.config.Messages;
 import com.teamranks.config.PluginConfig;
 import com.teamranks.core.CooldownTracker;
 import com.teamranks.core.Ladder;
+import com.teamranks.listener.BuffListener;
 import com.teamranks.listener.ChatListener;
 import com.teamranks.listener.ChestClaimListener;
 import com.teamranks.listener.TeamEnderChestListener;
@@ -13,6 +14,7 @@ import com.teamranks.listener.TeamPvpListener;
 import com.teamranks.listener.TeleportCancelListener;
 import com.teamranks.service.AnnouncementService;
 import com.teamranks.service.AsyncSaveQueue;
+import com.teamranks.service.BuffService;
 import com.teamranks.service.ChatService;
 import com.teamranks.service.ChestClaimService;
 import com.teamranks.service.CommandPolicyService;
@@ -43,6 +45,7 @@ public final class TeamRanksPlugin extends JavaPlugin {
     private TeamEnderChestService enderChestService;
     private ChestClaimService chestClaimService;
     private EconomyService economyService;
+    private BuffService buffService;
     private TeamService teamService;
     private AnnouncementService announcementService;
 
@@ -83,6 +86,10 @@ public final class TeamRanksPlugin extends JavaPlugin {
         );
         this.teamService.loadAll();
 
+        this.buffService = new BuffService(this, teamService, pluginConfig);
+        this.teamService.setOnRosterOrRankChange(() -> buffService.recalculateAll());
+        this.buffService.recalculateAll();
+
         PluginCommand tr = getCommand("tr");
         if (tr != null) {
             TeamRanksCommand executor = new TeamRanksCommand(
@@ -103,6 +110,7 @@ public final class TeamRanksPlugin extends JavaPlugin {
                 new ChestClaimListener(chestClaimService, teamService, messages), this);
         getServer().getPluginManager().registerEvents(new TeleportCancelListener(teleportService), this);
         getServer().getPluginManager().registerEvents(new TeamEnderChestListener(enderChestService), this);
+        getServer().getPluginManager().registerEvents(new BuffListener(this, buffService), this);
 
         PluginCommand rank = getCommand("rank");
         if (rank != null) {
@@ -118,6 +126,9 @@ public final class TeamRanksPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (buffService != null) {
+            buffService.removeAllHealthModifiers();
+        }
         if (teleportService != null) {
             teleportService.stop();
         }
@@ -155,6 +166,14 @@ public final class TeamRanksPlugin extends JavaPlugin {
         if (chestClaimService != null) {
             chestClaimService.setConfig(pluginConfig);
         }
+        if (buffService != null) {
+            buffService.setConfig(pluginConfig);
+            buffService.recalculateAll();
+        }
+    }
+
+    public BuffService getBuffService() {
+        return buffService;
     }
 
     public PluginConfig getPluginConfig() {
