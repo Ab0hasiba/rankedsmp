@@ -108,6 +108,7 @@ public final class TeamRanksPlugin extends JavaPlugin {
         this.combatService = new CombatService(teamService, pluginConfig);
         this.teleportService.setCombatTagCheck(combatService::isTagged);
         this.modeService = new ModeService(this, teamService, buffService, combatService, announcementService, pluginConfig, messages);
+        this.teamService.setRosterLockCheck(modeService::isTeamRosterLocked);
         this.modeService.startScheduler();
 
         PluginCommand tr = getCommand("tr");

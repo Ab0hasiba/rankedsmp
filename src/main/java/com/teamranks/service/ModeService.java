@@ -8,13 +8,16 @@ import com.teamranks.core.PointsWipeTracker;
 import com.teamranks.core.RankChangeAnnouncer;
 import com.teamranks.core.RepeatKillTracker;
 import com.teamranks.core.Team;
+import com.teamranks.core.WipeAttempt;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
@@ -35,6 +38,7 @@ public final class ModeService {
     private final RepeatKillTracker repeatKills = new RepeatKillTracker();
     private final PointsWipeTracker pointsWipes = new PointsWipeTracker();
     private final RankChangeAnnouncer rankAnnouncer = new RankChangeAnnouncer();
+    private final List<WipeAttempt> activeWipeAttempts = new ArrayList<>();
     private final Random random = new Random();
 
     private volatile PluginConfig config;
@@ -77,6 +81,16 @@ public final class ModeService {
         }
     }
 
+    public boolean isTeamRosterLocked(UUID teamId) {
+        if (teamId == null) return false;
+        for (WipeAttempt attempt : activeWipeAttempts) {
+            if (attempt.involvesTeam(teamId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void tick() {
         combat.pruneExpired();
         if (!teams.isRunning()) {
@@ -84,7 +98,26 @@ public final class ModeService {
         }
         if (teams.getActiveMode() == GameMode.POINTS) {
             flushPointsRankAnnouncements(false);
+        } else if (teams.getActiveMode() == GameMode.WIPE) {
+            expireWipeAttempts(System.currentTimeMillis());
         }
+    }
+
+    private void expireWipeAttempts(long now) {
+        if (activeWipeAttempts.isEmpty()) return;
+        activeWipeAttempts.removeIf(attempt -> {
+            if (!attempt.isExpired(now)) {
+                return false;
+            }
+            Team atk = teams.getLadder().getById(attempt.getAttackerTeamId()).orElse(null);
+            Team def = teams.getLadder().getById(attempt.getDefenderTeamId()).orElse(null);
+            String atkName = atk != null ? atk.getName() : "Unknown";
+            String defName = def != null ? def.getName() : "Unknown";
+            Component notice = messages.get("wipe-attempt-timeout", Map.of("attacker", atkName, "defender", defName));
+            announcements.sendToTeam(atk, notice);
+            announcements.sendToTeam(def, notice);
+            return true;
+        });
     }
 
     public boolean startMode(GameMode mode) {
@@ -95,6 +128,7 @@ public final class ModeService {
         teams.setRunning(true);
         repeatKills.clear();
         pointsWipes.clearAll();
+        activeWipeAttempts.clear();
         combat.clearAll();
 
         if (mode == GameMode.POINTS) {
@@ -110,6 +144,7 @@ public final class ModeService {
 
     public void stopMode() {
         teams.setRunning(false);
+        activeWipeAttempts.clear();
         combat.clearAll();
         buffs.removeAllHealthModifiers();
         teams.saveAsync();
@@ -120,6 +155,7 @@ public final class ModeService {
         teams.setActiveMode(null);
         repeatKills.clear();
         pointsWipes.clearAll();
+        activeWipeAttempts.clear();
         combat.clearAll();
         rankAnnouncer.clear();
         for (Team t : teams.getLadder().getOrderedTeams()) {
@@ -152,12 +188,113 @@ public final class ModeService {
         }
         if (teams.getActiveMode() == GameMode.POINTS) {
             handlePointsDeath(victimId, killerId);
+        } else if (teams.getActiveMode() == GameMode.WIPE) {
+            handleWipeDeath(victimId, killerId);
         }
-        // Wipe mode death handling wired in Phase 8
     }
 
     public void handleDefenderLogout(UUID playerId) {
-        // Wipe mode logout-death handling wired in Phase 8
+        if (!teams.isRunning() || teams.getActiveMode() != GameMode.WIPE) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        expireWipeAttempts(now);
+        for (WipeAttempt attempt : new ArrayList<>(activeWipeAttempts)) {
+            if (attempt.isRequiredDefender(playerId) && attempt.recordDeath(playerId, now)) {
+                handleWipeAttemptUpdated(attempt, playerId);
+            }
+        }
+    }
+
+    private void handleWipeDeath(UUID victimId, UUID killerId) {
+        if (killerId == null) {
+            return;
+        }
+        Optional<Team> victimTeamOpt = teams.getTeamOf(victimId);
+        Optional<Team> killerTeamOpt = teams.getTeamOf(killerId);
+        if (victimTeamOpt.isEmpty() || killerTeamOpt.isEmpty()) {
+            return;
+        }
+        Team defender = victimTeamOpt.get();
+        Team attacker = killerTeamOpt.get();
+        if (attacker.getId().equals(defender.getId()) || teams.areAllied(attacker.getId(), defender.getId())) {
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        expireWipeAttempts(now);
+
+        for (WipeAttempt attempt : new ArrayList<>(activeWipeAttempts)) {
+            if (attempt.getAttackerTeamId().equals(attacker.getId())
+                    && attempt.getDefenderTeamId().equals(defender.getId())) {
+                if (attempt.recordDeath(victimId, now)) {
+                    handleWipeAttemptUpdated(attempt, victimId);
+                }
+                return;
+            }
+        }
+
+        int atkRank = teams.getRank(attacker.getId());
+        int defRank = teams.getRank(defender.getId());
+        if (atkRank <= defRank) {
+            return;
+        }
+        if (isTeamRosterLocked(attacker.getId()) || isTeamRosterLocked(defender.getId())) {
+            return;
+        }
+        Set<UUID> onlineDefenders = getOnlineMembers(defender);
+        onlineDefenders.add(victimId);
+        if (!WipeAttempt.canOpen(onlineDefenders.size(), defender.getRosterSize(), config.wipeMinOnlineFraction())) {
+            return;
+        }
+        long expiresAt = now + config.wipeAttemptDurationSeconds() * 1000L;
+        WipeAttempt opened = new WipeAttempt(attacker.getId(), defender.getId(), onlineDefenders, expiresAt);
+        opened.recordDeath(victimId, now);
+        activeWipeAttempts.add(opened);
+
+        if (opened.isComplete()) {
+            completeWipeAttempt(opened);
+            return;
+        }
+        Component openMsg = messages.get("wipe-attempt-opened", Map.of(
+                "attacker", attacker.getName(),
+                "defender", defender.getName(),
+                "killed", String.valueOf(opened.getKilledDefenders().size()),
+                "total", String.valueOf(opened.getRequiredDefenders().size()),
+                "time", Messages.formatDuration(config.wipeAttemptDurationSeconds())
+        ));
+        announcements.sendToTeam(attacker, openMsg);
+        announcements.sendToTeam(defender, openMsg);
+    }
+
+    private void handleWipeAttemptUpdated(WipeAttempt attempt, UUID victimId) {
+        if (attempt.isComplete()) {
+            completeWipeAttempt(attempt);
+            return;
+        }
+        Team atk = teams.getLadder().getById(attempt.getAttackerTeamId()).orElse(null);
+        Team def = teams.getLadder().getById(attempt.getDefenderTeamId()).orElse(null);
+        String pName = Optional.ofNullable(Bukkit.getOfflinePlayer(victimId).getName()).orElse("Unknown");
+        Component msg = messages.get("wipe-attempt-progress", Map.of(
+                "player", pName,
+                "killed", String.valueOf(attempt.getKilledDefenders().size()),
+                "total", String.valueOf(attempt.getRequiredDefenders().size())
+        ));
+        announcements.sendToTeam(atk, msg);
+        announcements.sendToTeam(def, msg);
+    }
+
+    private void completeWipeAttempt(WipeAttempt attempt) {
+        activeWipeAttempts.remove(attempt);
+        Team atk = teams.getLadder().getById(attempt.getAttackerTeamId()).orElse(null);
+        Team def = teams.getLadder().getById(attempt.getDefenderTeamId()).orElse(null);
+        if (atk == null || def == null) {
+            return;
+        }
+        teams.getLadder().swapRanks(atk.getId(), def.getId());
+        teams.saveAsync();
+        buffs.recalculateAll();
+        announceWipeAndPendingRanks(atk.getName(), def.getName());
     }
 
     private void handlePointsDeath(UUID victimId, UUID killerId) {
