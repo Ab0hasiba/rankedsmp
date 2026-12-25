@@ -5,9 +5,12 @@ plugins {
 group = "com.teamranks"
 version = "0.1.0"
 
+val paperApiVersion = (findProperty("paperApiVersion") as String?) ?: "1.21.11-R0.1-SNAPSHOT"
+val javaVersion = ((findProperty("javaVersion") as String?) ?: "21").toInt()
+
 java {
     toolchain {
-        languageVersion.set(JavaLanguageVersion.of(21))
+        languageVersion.set(JavaLanguageVersion.of(javaVersion))
     }
 }
 
@@ -17,8 +20,6 @@ repositories {
         name = "papermc"
     }
 }
-
-val paperApiVersion = (findProperty("paperApiVersion") as String?) ?: "1.21.11-R0.1-SNAPSHOT"
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:$paperApiVersion")
@@ -31,7 +32,7 @@ dependencies {
 tasks {
     withType<JavaCompile>().configureEach {
         options.encoding = "UTF-8"
-        options.release.set(21)
+        options.release.set(javaVersion)
         options.compilerArgs.addAll(listOf("-Xlint:deprecation", "-Xlint:removal"))
     }
 
