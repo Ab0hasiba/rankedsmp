@@ -152,6 +152,33 @@ How these fit the ranking rules:
 - **Wipe announcements:** announce immediately when a wipe attempt succeeds in Wipe mode, or in Points mode when every online member of a team (with at least 2 online) dies to one enemy team within 10 minutes (no extra points).
 - **Promotion & demotion announcements:** when ranks change, send one message listing every team that moved with old and new rank (promoted/demoted). In Points mode, batch changes and announce at most once per minute (skipping teams that ended where they started). If more than 10 teams moved, truncate the list and point to `/tr top`.
 - **Announcement presentation:** both announcements send chat to everyone and play `ENTITY_LIGHTNING_BOLT_THUNDER` at each online player's own location (all worlds, sound only — no lightning strike, fire, or damage). A wipe that also changes ranks sends one combined message and one sound. Messages, sound, volume, and on/off switches are configurable.
+
+### 4.2 Weapon abilities (passives & ultimates)
+
+Access:
+- **Ultimates:** rank `#1` only by default (config: list of ranks).
+- **Passives:** all other ranked teams by default (config: list of ranks). Teams with ultimates keep passives too. Unranked players get neither.
+- **Activation:** sneak + swap-hands (`F`) holding the weapon. Main hand takes priority; the shield ultimate works when no other listed weapon is held.
+- **Ultimate cooldown:** `120s × (1 + 0.25 × (rosterSize − 1))`, per player, one cooldown shared by all weapons. Shown on the action bar.
+
+| Weapon | Passive | Ultimate |
+|---|---|---|
+| **Sword** | After 3 hits in a row (max 3s apart), every next hit is a crit until the combo breaks. | 15s, needs a sword in each hand: `+50%` attack speed, every hit crits. |
+| **Axe** | Every 5th crit stuns for 1s (target can't move or attack). | 7s: axe crits deal `×2` damage. |
+| **Trident** | Melee damage equals a Sharpness V netherite sword; hits disable shields. | 10s: hits strike lightning, `+4` damage, no fire or block damage. |
+| **Shield** | Take `20%` less damage while your shield is disabled. | 15s bubble: no damage taken, attackers are knocked away. |
+| **Bow** | Every 3rd shot gives a random debuff for 10s (slowness, weakness, poison, or blindness). | Fires 3 aimed laser beams, `6` damage each, blocked by walls. |
+| **Crossbow** | Arrows go through shields; `30%` chance to make the target glow for 5s. | 15s: Power V damage and Quick Charge V speed. |
+| **Mace** | Attack cooldown halved. | 30s: no attack cooldown, plus Wind Burst II. |
+| **Spear** | Swings like a netherite sword (same speed, `+1` damage). | Dash forward like Lunge III with no cooldown, for 10s. |
+
+Rules:
+- Every number, duration, and on/off switch goes in `config.yml`.
+- A forced crit is `×1.5` and never stacks with a natural crit.
+- Never permanently enchant or change a player's item. Effects vanish on expiry, death, quit, rank loss, or server restart.
+- If an enchantment does not work on an item in vanilla (e.g., Power on crossbows), reproduce its effect in code.
+- Ally and teammate hits do not trigger abilities.
+- Cover pure logic with unit tests and list which abilities require in-game verification.
 - **Teleports:** `home` and `warp` are blocked while combat tagged. A hit during warm-up cancels the teleport.
 - **Open teams:** joining still obeys the roster limit, rejoin cooldown, bans and wipe lock.
 - **Wipe lock:** join, leave, kick, ban and disband are blocked during an open attempt.

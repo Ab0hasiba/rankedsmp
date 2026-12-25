@@ -35,6 +35,7 @@ public final class ModeService {
     private final BuffService buffs;
     private final CombatService combat;
     private final AnnouncementService announcements;
+    private RewardService rewards;
     private final RepeatKillTracker repeatKills = new RepeatKillTracker();
     private final PointsWipeTracker pointsWipes = new PointsWipeTracker();
     private final RankChangeAnnouncer rankAnnouncer = new RankChangeAnnouncer();
@@ -62,6 +63,10 @@ public final class ModeService {
         this.config = config;
         this.messages = messages;
         this.rankAnnouncer.resetBaseline(teams.getLadder().snapshotRanks(), System.currentTimeMillis());
+    }
+
+    public void setRewardService(RewardService rewards) {
+        this.rewards = rewards;
     }
 
     public void setConfig(PluginConfig config, Messages messages) {
@@ -139,6 +144,10 @@ public final class ModeService {
         rankAnnouncer.resetBaseline(teams.getLadder().snapshotRanks(), System.currentTimeMillis());
         teams.saveAsync();
         buffs.recalculateAll();
+        if (rewards != null) {
+            rewards.clearAllTimers();
+            rewards.syncTimersWithCurrentRanks();
+        }
         return true;
     }
 
@@ -147,6 +156,9 @@ public final class ModeService {
         activeWipeAttempts.clear();
         combat.clearAll();
         buffs.removeAllHealthModifiers();
+        if (rewards != null) {
+            rewards.pauseAll();
+        }
         teams.saveAsync();
     }
 
@@ -162,6 +174,9 @@ public final class ModeService {
             t.setPoints(0);
         }
         buffs.removeAllHealthModifiers();
+        if (rewards != null) {
+            rewards.clearAllTimers();
+        }
         teams.saveAsync();
     }
 
@@ -176,6 +191,9 @@ public final class ModeService {
         }
         teams.saveAsync();
         buffs.recalculateAll();
+        if (rewards != null) {
+            rewards.syncTimersWithCurrentRanks();
+        }
         if (teams.isRunning() && teams.getActiveMode() == GameMode.POINTS) {
             flushPointsRankAnnouncements(true);
         }
@@ -294,6 +312,9 @@ public final class ModeService {
         teams.getLadder().swapRanks(atk.getId(), def.getId());
         teams.saveAsync();
         buffs.recalculateAll();
+        if (rewards != null) {
+            rewards.syncTimersWithCurrentRanks();
+        }
         announceWipeAndPendingRanks(atk.getName(), def.getName());
     }
 
@@ -363,6 +384,9 @@ public final class ModeService {
         teams.getLadder().sortByPointsStable();
         teams.saveAsync();
         buffs.recalculateAll();
+        if (rewards != null) {
+            rewards.syncTimersWithCurrentRanks();
+        }
 
         if (triggeredWipe && killerTeam != null) {
             announceWipeAndPendingRanks(killerTeam.getName(), victimTeam.getName());

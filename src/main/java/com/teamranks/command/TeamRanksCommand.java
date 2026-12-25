@@ -12,6 +12,7 @@ import com.teamranks.service.ChestClaimService;
 import com.teamranks.service.CommandPolicyService;
 import com.teamranks.service.EconomyService;
 import com.teamranks.service.ModeService;
+import com.teamranks.service.RewardService;
 import com.teamranks.service.StorageService;
 import com.teamranks.service.TeamEnderChestService;
 import com.teamranks.service.TeamService;
@@ -50,6 +51,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
     private final EconomyService economy;
     private final StorageService storage;
     private final ModeService modes;
+    private final RewardService rewards;
 
     public TeamRanksCommand(
             TeamRanksPlugin plugin,
@@ -61,6 +63,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
             EconomyService economy,
             StorageService storage,
             ModeService modes,
+            RewardService rewards,
             AnnouncementService announcements,
             CommandPolicyService policy
     ) {
@@ -72,6 +75,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
         this.economy = economy;
         this.storage = storage;
         this.modes = modes;
+        this.rewards = rewards;
         this.announcements = announcements;
         this.policy = policy;
         this.social = new TeamSocialCommands(plugin, teams, chat, announcements, policy);
@@ -102,10 +106,16 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
                 storage.open(p);
             }
             case "claim" -> {
-                if (!policy.checkPermission(sender, "teamranks.cmd.claim", msg)) {
-                    return true;
+                if (!(sender instanceof Player p)) { msg.send(sender, "player-only"); return true; }
+                if (!policy.checkPermission(p, "teamranks.cmd.claim", msg)) return true;
+                int claimed = rewards.claimOverflow(p);
+                if (claimed == 0 && !rewards.hasUnclaimedItems(p.getUniqueId())) {
+                    p.sendMessage(msg.raw("<gray>You have no unclaimed reward items.</gray>"));
+                } else if (rewards.hasUnclaimedItems(p.getUniqueId())) {
+                    p.sendMessage(msg.raw("<yellow>Claimed <green>" + claimed + "</green> stack(s). Clear space and run <gold>/tr claim</gold> for the rest.</yellow>"));
+                } else {
+                    p.sendMessage(msg.raw("<green>Claimed <yellow>" + claimed + "</yellow> reward stack(s)!</green>"));
                 }
-                msg.send(sender, "not-implemented");
             }
             case "start" -> handleStart(sender, args, msg);
             case "stop" -> {
@@ -431,11 +441,14 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
 
     private void handleDisbandPayout(Player owner, Team team) {
         claims.removeAllForTeam(team.getId());
+        List<org.bukkit.inventory.ItemStack> overflow = new ArrayList<>();
         for (var item : echests.removeAndDrain(team.getId())) {
             var leftover = owner.getInventory().addItem(item);
-            for (var drop : leftover.values()) {
-                owner.getWorld().dropItemNaturally(owner.getLocation(), drop);
-            }
+            overflow.addAll(leftover.values());
+        }
+        if (!overflow.isEmpty()) {
+            rewards.queueItemsForClaim(owner.getUniqueId(), overflow);
+            owner.sendMessage(plugin.getMessages().raw("<yellow>Some disbanded team items did not fit. Run <gold>/tr claim</gold> to receive them.</yellow>"));
         }
         if (team.getBalance() > 0 && economy.isAvailable()) {
             economy.deposit(owner, team.getBalance());
@@ -510,6 +523,14 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
                 + "):</gray> <white>" + String.join(", ", memberLabels) + "</white>"));
         if (teams.getActiveMode() == GameMode.POINTS) {
             sender.sendMessage(msg.parse("<gray>Points:</gray> <aqua>" + team.getPoints() + "</aqua>"));
+        }
+        if (teams.isRunning()) {
+            long remSec = rewards.getRemainingSeconds(team.getId());
+            if (rewards.isPaid(team.getId())) {
+                sender.sendMessage(msg.parse("<gray>Hold reward:</gray> <green>Claimed for this rank</green>"));
+            } else if (remSec > 0) {
+                sender.sendMessage(msg.parse("<gray>Hold reward in:</gray> <yellow>" + Messages.formatDuration(remSec) + "</yellow>"));
+            }
         }
     }
 
