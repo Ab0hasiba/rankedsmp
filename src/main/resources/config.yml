@@ -134,3 +134,103 @@ storage:
   gui-title: "<gold>TeamRanks Storage</gold>"
   # Title shown at the top of the shared team /tr echest inventory GUI.
   echest-title: "<dark_purple>Team Ender Chest</dark_purple>"
+
+abilities:
+  # Master toggle for weapon abilities (passives and ultimates).
+  enabled: true
+  # Ranks that unlock ultimates (teams with ultimates also keep passives).
+  ultimate-ranks:
+    - 1
+  # Explicit passive rank list (used when passives-for-all-ranked is false).
+  passive-ranks: []
+  # If true, all ranked teams get passives.
+  passives-for-all-ranked: true
+  # Shared ultimate cooldown base: base * (1 + roster-size-penalty * (rosterSize - 1)).
+  ultimate-base-cooldown-seconds: 120.0
+  # Forced crit multiplier (never stacks with a natural crit).
+  forced-crit-multiplier: 1.5
+
+  sword:
+    passive:
+      enabled: true
+      combo-hits: 3
+      max-gap-seconds: 3.0
+    ultimate:
+      enabled: true
+      duration-seconds: 15.0
+      attack-speed-bonus: 0.5
+      require-dual-wield: true
+
+  axe:
+    passive:
+      enabled: true
+      crits-for-stun: 5
+      stun-duration-seconds: 1.0
+    ultimate:
+      enabled: true
+      duration-seconds: 7.0
+      crit-multiplier: 2.0
+
+  trident:
+    passive:
+      enabled: true
+      # 11.0 equals a Sharpness V netherite sword (8 + 3).
+      melee-damage: 11.0
+      shield-disable-ticks: 100
+    ultimate:
+      enabled: true
+      duration-seconds: 10.0
+      bonus-damage: 4.0
+
+  shield:
+    passive:
+      enabled: true
+      damage-reduction: 0.20
+    ultimate:
+      enabled: true
+      duration-seconds: 15.0
+      knockback: 1.2
+
+  bow:
+    passive:
+      enabled: true
+      shots-for-debuff: 3
+      debuff-duration-seconds: 10.0
+    ultimate:
+      enabled: true
+      laser-count: 3
+      laser-damage: 6.0
+      laser-range: 40.0
+
+  crossbow:
+    passive:
+      enabled: true
+      glow-chance: 0.30
+      glow-duration-seconds: 5.0
+    ultimate:
+      enabled: true
+      duration-seconds: 15.0
+      power-level: 5
+      quick-charge-level: 5
+
+  mace:
+    passive:
+      enabled: true
+      # +1.0 MULTIPLY_SCALAR_1 doubles attack speed (halves cooldown).
+      attack-speed-bonus: 1.0
+    ultimate:
+      enabled: true
+      duration-seconds: 30.0
+      wind-burst-level: 2
+      wind-burst-impulse: 0.95
+
+  spear:
+    passive:
+      enabled: true
+      target-attack-speed: 1.6
+      bonus-damage: 1.0
+    ultimate:
+      enabled: true
+      duration-seconds: 10.0
+      lunge-level: 3
+      dash-impulse: 1.35

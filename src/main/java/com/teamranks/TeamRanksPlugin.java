@@ -2,6 +2,7 @@ package com.teamranks;
 
 import com.teamranks.command.RankCommand;
 import com.teamranks.command.TeamRanksCommand;
+import com.teamranks.config.AbilitiesConfig;
 import com.teamranks.config.Messages;
 import com.teamranks.config.PluginConfig;
 import com.teamranks.config.RewardsConfig;
@@ -17,6 +18,7 @@ import com.teamranks.listener.StorageListener;
 import com.teamranks.listener.TeamEnderChestListener;
 import com.teamranks.listener.TeamPvpListener;
 import com.teamranks.listener.TeleportCancelListener;
+import com.teamranks.listener.WeaponAbilityListener;
 import com.teamranks.service.AnnouncementService;
 import com.teamranks.service.AsyncSaveQueue;
 import com.teamranks.service.BuffService;
@@ -31,6 +33,7 @@ import com.teamranks.service.StorageService;
 import com.teamranks.service.TeamEnderChestService;
 import com.teamranks.service.TeamService;
 import com.teamranks.service.TeleportService;
+import com.teamranks.service.WeaponAbilityService;
 import com.teamranks.storage.ChestClaimDataStore;
 import com.teamranks.storage.CooldownDataStore;
 import com.teamranks.storage.EnderChestDataStore;
@@ -48,6 +51,7 @@ import java.nio.file.Path;
 public final class TeamRanksPlugin extends JavaPlugin {
 
     private PluginConfig pluginConfig;
+    private AbilitiesConfig abilitiesConfig;
     private RewardsConfig rewardsConfig;
     private Messages messages;
     private AsyncSaveQueue saveQueue;
@@ -62,6 +66,7 @@ public final class TeamRanksPlugin extends JavaPlugin {
     private CombatService combatService;
     private ModeService modeService;
     private RewardService rewardService;
+    private WeaponAbilityService abilityService;
     private TeamService teamService;
     private AnnouncementService announcementService;
 
@@ -118,9 +123,12 @@ public final class TeamRanksPlugin extends JavaPlugin {
         this.rewardService = new RewardService(this, teamService, rewardStore, saveQueue, pluginConfig, rewardsConfig, messages);
         this.rewardService.loadAll();
         this.modeService.setRewardService(rewardService);
+        this.abilityService = new WeaponAbilityService(this, teamService, combatService, pluginConfig, abilitiesConfig, messages);
+        this.abilityService.startScheduler();
         this.teamService.setOnRosterOrRankChange(() -> {
             buffService.recalculateAll();
             rewardService.syncTimersWithCurrentRanks();
+            abilityService.recalculateAllModifiers();
         });
         this.rewardService.syncTimersWithCurrentRanks();
         this.rewardService.startScheduler();
@@ -153,6 +161,7 @@ public final class TeamRanksPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new HazardListener(combatService), this);
         getServer().getPluginManager().registerEvents(new DamageListener(combatService), this);
         getServer().getPluginManager().registerEvents(new DeathListener(combatService, modeService), this);
+        getServer().getPluginManager().registerEvents(new WeaponAbilityListener(this, abilityService), this);
 
         PluginCommand rank = getCommand("rank");
         if (rank != null) {
@@ -168,6 +177,9 @@ public final class TeamRanksPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (abilityService != null) {
+            abilityService.stopScheduler();
+        }
         if (rewardService != null) {
             rewardService.stopScheduler();
             rewardService.saveNow();
@@ -202,6 +214,7 @@ public final class TeamRanksPlugin extends JavaPlugin {
     public void reloadPluginConfig() {
         reloadConfig();
         this.pluginConfig = PluginConfig.load(getConfig(), getLogger());
+        this.abilitiesConfig = AbilitiesConfig.load(getConfig());
         this.rewardsConfig = RewardsConfig.load(getDataFolder().toPath().resolve("rewards.yml"), getLogger());
         this.messages = new Messages(getDataFolder().toPath().resolve("messages.yml"));
         if (teamService != null) {
@@ -238,6 +251,13 @@ public final class TeamRanksPlugin extends JavaPlugin {
         if (rewardService != null) {
             rewardService.setConfig(pluginConfig, rewardsConfig, messages);
         }
+        if (abilityService != null) {
+            abilityService.setConfig(pluginConfig, abilitiesConfig, messages);
+        }
+    }
+
+    public WeaponAbilityService getAbilityService() {
+        return abilityService;
     }
 
     public RewardService getRewardService() {
