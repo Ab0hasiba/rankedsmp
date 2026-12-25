@@ -47,6 +47,24 @@ class AllianceAndTeamFeaturesTest {
     }
 
     @Test
+    void maxAlliesLimitCountsActiveAndPendingAllies() {
+        AllianceState state = new AllianceState();
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        UUID c = UUID.randomUUID();
+        long t0 = 10_000L;
+
+        assertEquals(AllianceState.ScheduleResult.SCHEDULED, state.scheduleAlly(a, b, t0, DAY_MS, 1));
+        assertEquals(1, state.countAlliesAndPending(a, t0));
+        assertEquals(1, state.countAlliesAndPending(b, t0));
+        assertEquals(AllianceState.ScheduleResult.LIMIT_REACHED, state.scheduleAlly(a, c, t0 + 1000L, DAY_MS, 1));
+        assertEquals(AllianceState.ScheduleResult.LIMIT_REACHED, state.scheduleAlly(c, b, t0 + 1000L, DAY_MS, 1));
+
+        // After 24h, active ally still blocks adding a second ally
+        assertEquals(AllianceState.ScheduleResult.LIMIT_REACHED, state.scheduleAlly(a, c, t0 + DAY_MS, DAY_MS, 1));
+    }
+
+    @Test
     void teamBanIdentityAndOwnerTransferWork() {
         UUID owner = UUID.randomUUID();
         UUID admin = UUID.randomUUID();

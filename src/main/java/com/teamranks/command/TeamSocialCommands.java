@@ -301,6 +301,7 @@ final class TeamSocialCommands {
             case TEAM_NOT_FOUND -> msg.send(p, "team-not-found", Map.of("team", args[1]));
             case SELF_TEAM -> p.sendMessage(msg.raw("<red>You cannot ally with your own team.</red>"));
             case ALREADY_IN_STATE -> p.sendMessage(msg.raw("<gray>Already allied or pending alliance with that team.</gray>"));
+            case LIMIT_REACHED -> msg.send(p, "ally-limit-reached", Map.of("max", String.valueOf(plugin.getPluginConfig().maxAllies())));
         }
     }
 

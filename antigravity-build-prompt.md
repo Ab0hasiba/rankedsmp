@@ -136,7 +136,7 @@ ranks:
 
 ## 4. Teams and commands
 
-Maximum roster is 5. Leaving or being kicked starts a 24-hour wait before joining another team.
+Maximum roster is 5 by default (configurable; print a console warning if set above 8). Each team can have only 1 ally by default (configurable). Leaving or being kicked starts a 24-hour wait before joining another team.
 
 | Command | Who |
 |---|---|
@@ -176,7 +176,10 @@ Also included: a permission node per command, per-command cooldown and cost, tel
 
 How these fit the ranking rules:
 - **One score:** ladder points are the team score. There is no separate score or paid `rankup`, so rank cannot be bought.
-- **Allies:** kills between allies move no points and cannot open a wipe attempt. A new or ended alliance takes effect after 24 hours.
+- **Allies:** kills between allies move no points and cannot open a wipe attempt. A new or ended alliance takes effect after 24 hours. Each team can have at most 1 ally by default (configurable in `config.yml`).
+- **Wipe announcements:** announce immediately when a wipe attempt succeeds in Wipe mode, or in Points mode when every online member of a team (with at least 2 online) dies to one enemy team within 10 minutes (no extra points).
+- **Promotion & demotion announcements:** when ranks change, send one message listing every team that moved with old and new rank (promoted/demoted). In Points mode, batch changes and announce at most once per minute (skipping teams that ended where they started). If more than 10 teams moved, truncate the list and point to `/tr top`.
+- **Announcement presentation:** both announcements send chat to everyone and play `ENTITY_LIGHTNING_BOLT_THUNDER` at each online player's own location (all worlds, sound only — no lightning strike, fire, or damage). A wipe that also changes ranks sends one combined message and one sound. Messages, sound, volume, and on/off switches are configurable.
 - **Teleports:** `home` and `warp` are blocked while combat tagged. A hit during warm-up cancels the teleport.
 - **Open teams:** joining still obeys the roster limit, rejoin cooldown, bans and wipe lock.
 - **Wipe lock:** join, leave, kick, ban and disband are blocked during an open attempt.

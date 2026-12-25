@@ -4,6 +4,7 @@ import com.teamranks.TeamRanksPlugin;
 import com.teamranks.config.Messages;
 import com.teamranks.core.Team;
 import com.teamranks.service.AnnouncementService;
+import com.teamranks.service.ModeService;
 import com.teamranks.service.TeamService;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -27,11 +28,13 @@ public final class RankCommand implements CommandExecutor, TabCompleter {
 
     private final TeamRanksPlugin plugin;
     private final TeamService teams;
+    private final ModeService modes;
     private final AnnouncementService announcements;
 
-    public RankCommand(TeamRanksPlugin plugin, TeamService teams, AnnouncementService announcements) {
+    public RankCommand(TeamRanksPlugin plugin, TeamService teams, ModeService modes, AnnouncementService announcements) {
         this.plugin = plugin;
         this.teams = teams;
+        this.modes = modes;
         this.announcements = announcements;
     }
 
@@ -80,6 +83,7 @@ public final class RankCommand implements CommandExecutor, TabCompleter {
         Team team = opt.get();
         teams.setRank(team.getId(), rank);
         msg.send(sender, "rank-set", Map.of("team", team.getName(), "rank", String.valueOf(rank)));
+        modes.announceRanksImmediate();
     }
 
     private void handleStart(CommandSender sender, Messages msg) {
@@ -89,6 +93,7 @@ public final class RankCommand implements CommandExecutor, TabCompleter {
             return;
         }
         announcements.broadcastGlobal(msg.get("ranks-randomized", Map.of("count", String.valueOf(count))));
+        modes.announceRanksImmediate();
     }
 
     @Override

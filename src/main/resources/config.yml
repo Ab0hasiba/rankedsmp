@@ -17,6 +17,36 @@ teams:
 alliances:
   # Seconds before a newly formed or ended alliance takes effect (24 hours = 86400).
   change-delay-seconds: 86400
+  # Maximum number of allies a team can have at once (counts active + pending ally requests).
+  max-allies: 1
+
+announcements:
+  wipe:
+    # Broadcast a global chat message when a team is wiped (Wipe mode attempt success or Points mode team wipe).
+    enabled: true
+    # Sound played at each online player's own position across all worlds (sound only, no lightning/damage).
+    sound: ENTITY_LIGHTNING_BOLT_THUNDER
+    volume: 1.0
+    pitch: 1.0
+    # Play sound on wipe announcement.
+    play-sound: true
+    # Minimum online members on the defending team for a Points-mode wipe announcement.
+    points-min-online: 2
+    # Window (seconds) in Points mode during which all online defenders must die to one enemy team (10 min = 600).
+    points-window-seconds: 600
+  rank-change:
+    # Broadcast a global chat message listing teams whose rank changed (promoted/demoted).
+    enabled: true
+    # Sound played at each online player's own position across all worlds (sound only, no lightning/damage).
+    sound: ENTITY_LIGHTNING_BOLT_THUNDER
+    volume: 1.0
+    pitch: 1.0
+    # Play sound on rank-change announcement.
+    play-sound: true
+    # In Points mode, batch rank changes and announce at most once every N seconds.
+    points-batch-seconds: 60
+    # Maximum number of moved teams listed before truncating and pointing to /tr top.
+    max-listed-teams: 10
 
 teleports:
   # Seconds a player must stand still without taking damage before /tr home or /tr warp completes.

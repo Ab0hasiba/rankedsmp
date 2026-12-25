@@ -22,8 +22,23 @@ public record PluginConfig(
         int maxTagLength,
         int maxDescriptionLength,
         long allianceChangeDelaySeconds,
+        int maxAllies,
         long teleportWarmupSeconds,
         int maxClaimsPerTeam,
+        boolean wipeAnnouncementEnabled,
+        boolean wipeAnnouncementPlaySound,
+        String wipeAnnouncementSound,
+        float wipeAnnouncementVolume,
+        float wipeAnnouncementPitch,
+        int pointsWipeMinOnline,
+        long pointsWipeWindowSeconds,
+        boolean rankChangeAnnouncementEnabled,
+        boolean rankChangePlaySound,
+        String rankChangeSound,
+        float rankChangeVolume,
+        float rankChangePitch,
+        long rankChangeBatchSeconds,
+        int rankChangeMaxListedTeams,
         Map<String, Long> commandCooldownSeconds,
         Map<String, Double> commandCosts,
         int startPoints,
@@ -61,6 +76,9 @@ public record PluginConfig(
 
     public static PluginConfig load(FileConfiguration cfg, Logger logger) {
         int maxTeamSize = requireInt(cfg, "teams.max-size", 5, 1, 50, logger);
+        if (maxTeamSize > 8) {
+            logger.warning("teams.max-size is set to " + maxTeamSize + " (> 8). Large rosters can unbalance buffs and wipe attempts.");
+        }
         long rejoinCooldown = requireLong(cfg, "teams.rejoin-cooldown-seconds", 86400L, 0L, 365L * 86400L, logger);
         long inviteExpire = requireLong(cfg, "teams.invite-expire-seconds", 60L, 5L, 3600L, logger);
         int minNameLen = requireInt(cfg, "teams.min-name-length", 2, 1, 32, logger);
@@ -69,8 +87,25 @@ public record PluginConfig(
         int maxDescLen = requireInt(cfg, "teams.max-description-length", 80, 1, 256, logger);
 
         long allianceDelay = requireLong(cfg, "alliances.change-delay-seconds", 86400L, 0L, 365L * 86400L, logger);
+        int maxAllies = requireInt(cfg, "alliances.max-allies", 1, 0, 50, logger);
         long warmupSeconds = requireLong(cfg, "teleports.warmup-seconds", 5L, 0L, 120L, logger);
         int maxClaims = requireInt(cfg, "claims.max-per-team", 25, 0, 10_000, logger);
+
+        boolean wipeAnnEnabled = cfg.getBoolean("announcements.wipe.enabled", true);
+        boolean wipeAnnPlaySound = cfg.getBoolean("announcements.wipe.play-sound", true);
+        String wipeAnnSound = cfg.getString("announcements.wipe.sound", "ENTITY_LIGHTNING_BOLT_THUNDER");
+        float wipeAnnVolume = (float) requireDouble(cfg, "announcements.wipe.volume", 1.0, 0.0, 10.0, logger);
+        float wipeAnnPitch = (float) requireDouble(cfg, "announcements.wipe.pitch", 1.0, 0.5, 2.0, logger);
+        int pointsWipeMinOnline = requireInt(cfg, "announcements.wipe.points-min-online", 2, 1, 50, logger);
+        long pointsWipeWindowSec = requireLong(cfg, "announcements.wipe.points-window-seconds", 600L, 10L, 86400L, logger);
+
+        boolean rankAnnEnabled = cfg.getBoolean("announcements.rank-change.enabled", true);
+        boolean rankAnnPlaySound = cfg.getBoolean("announcements.rank-change.play-sound", true);
+        String rankAnnSound = cfg.getString("announcements.rank-change.sound", "ENTITY_LIGHTNING_BOLT_THUNDER");
+        float rankAnnVolume = (float) requireDouble(cfg, "announcements.rank-change.volume", 1.0, 0.0, 10.0, logger);
+        float rankAnnPitch = (float) requireDouble(cfg, "announcements.rank-change.pitch", 1.0, 0.5, 2.0, logger);
+        long rankAnnBatchSec = requireLong(cfg, "announcements.rank-change.points-batch-seconds", 60L, 0L, 3600L, logger);
+        int rankAnnMaxListed = requireInt(cfg, "announcements.rank-change.max-listed-teams", 10, 1, 100, logger);
 
         Map<String, Long> cmdCooldowns = new HashMap<>();
         ConfigurationSection cdSec = cfg.getConfigurationSection("commands.cooldowns");
@@ -158,8 +193,23 @@ public record PluginConfig(
                 maxTagLen,
                 maxDescLen,
                 allianceDelay,
+                maxAllies,
                 warmupSeconds,
                 maxClaims,
+                wipeAnnEnabled,
+                wipeAnnPlaySound,
+                wipeAnnSound,
+                wipeAnnVolume,
+                wipeAnnPitch,
+                pointsWipeMinOnline,
+                pointsWipeWindowSec,
+                rankAnnEnabled,
+                rankAnnPlaySound,
+                rankAnnSound,
+                rankAnnVolume,
+                rankAnnPitch,
+                rankAnnBatchSec,
+                rankAnnMaxListed,
                 Map.copyOf(cmdCooldowns),
                 Map.copyOf(cmdCosts),
                 startPoints,

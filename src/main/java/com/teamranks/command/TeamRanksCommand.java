@@ -11,6 +11,7 @@ import com.teamranks.service.ChatService;
 import com.teamranks.service.ChestClaimService;
 import com.teamranks.service.CommandPolicyService;
 import com.teamranks.service.EconomyService;
+import com.teamranks.service.ModeService;
 import com.teamranks.service.StorageService;
 import com.teamranks.service.TeamEnderChestService;
 import com.teamranks.service.TeamService;
@@ -48,6 +49,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
     private final ChestClaimService claims;
     private final EconomyService economy;
     private final StorageService storage;
+    private final ModeService modes;
 
     public TeamRanksCommand(
             TeamRanksPlugin plugin,
@@ -58,6 +60,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
             ChestClaimService claims,
             EconomyService economy,
             StorageService storage,
+            ModeService modes,
             AnnouncementService announcements,
             CommandPolicyService policy
     ) {
@@ -68,6 +71,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
         this.claims = claims;
         this.economy = economy;
         this.storage = storage;
+        this.modes = modes;
         this.announcements = announcements;
         this.policy = policy;
         this.social = new TeamSocialCommands(plugin, teams, chat, announcements, policy);
@@ -103,12 +107,18 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
                 }
                 msg.send(sender, "not-implemented");
             }
-            case "start", "stop", "reset", "setpoints" -> {
-                if (!policy.checkPermission(sender, "teamranks.admin." + sub, msg)) {
-                    return true;
-                }
-                msg.send(sender, "not-implemented");
+            case "start" -> handleStart(sender, args, msg);
+            case "stop" -> {
+                if (!policy.checkPermission(sender, "teamranks.admin.stop", msg)) return true;
+                modes.stopMode();
+                sender.sendMessage(msg.raw("<yellow>TeamRanks stopped. Health modifiers removed.</yellow>"));
             }
+            case "reset" -> {
+                if (!policy.checkPermission(sender, "teamranks.admin.reset", msg)) return true;
+                modes.resetMode();
+                sender.sendMessage(msg.raw("<red>TeamRanks reset. Mode, points, and health modifiers cleared.</red>"));
+            }
+            case "setpoints" -> handleSetPoints(sender, args, msg);
             case "setrank" -> handleSetRankShortcut(sender, args, msg);
             case "reload" -> {
                 if (!policy.checkPermission(sender, "teamranks.admin.reload", msg)) {
@@ -177,6 +187,54 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
         Team team = opt.get();
         teams.setRank(team.getId(), rank);
         msg.send(sender, "rank-set", Map.of("team", team.getName(), "rank", String.valueOf(rank)));
+        modes.announceRanksImmediate();
+    }
+
+    private void handleStart(CommandSender sender, String[] args, Messages msg) {
+        if (!policy.checkPermission(sender, "teamranks.admin.start", msg)) {
+            return;
+        }
+        if (args.length < 2) {
+            sender.sendMessage(msg.raw("<red>Usage: /tr start <wipe|points></red>"));
+            return;
+        }
+        GameMode mode;
+        try {
+            mode = GameMode.valueOf(args[1].toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            sender.sendMessage(msg.raw("<red>Usage: /tr start <wipe|points></red>"));
+            return;
+        }
+        if (!modes.startMode(mode)) {
+            msg.send(sender, "no-teams");
+            return;
+        }
+        announcements.broadcastGlobal(msg.raw("<green><bold>Started " + mode.name() + " mode!</bold></green>"));
+    }
+
+    private void handleSetPoints(CommandSender sender, String[] args, Messages msg) {
+        if (!policy.checkPermission(sender, "teamranks.admin.setpoints", msg)) {
+            return;
+        }
+        if (args.length < 3) {
+            sender.sendMessage(msg.raw("<red>Usage: /tr setpoints <team> <points></red>"));
+            return;
+        }
+        Optional<Team> opt = teams.getTeamByName(args[1]);
+        if (opt.isEmpty()) {
+            msg.send(sender, "team-not-found", Map.of("team", args[1]));
+            return;
+        }
+        int pts;
+        try {
+            pts = Math.max(0, Integer.parseInt(args[2]));
+        } catch (NumberFormatException e) {
+            sender.sendMessage(msg.raw("<red>Invalid points number.</red>"));
+            return;
+        }
+        Team team = opt.get();
+        modes.setTeamPoints(team.getId(), pts);
+        sender.sendMessage(msg.raw("<green>Set <gold>" + team.getName() + "</gold> points to <aqua>" + pts + "</aqua>.</green>"));
     }
 
     private void handleCreate(CommandSender sender, String[] args, Messages msg) {

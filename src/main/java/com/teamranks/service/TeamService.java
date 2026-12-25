@@ -549,7 +549,11 @@ public final class TeamService {
         if (self.getId().equals(other.getId())) return AllianceResult.SELF_TEAM;
         long now = System.currentTimeMillis();
         long delayMs = config.allianceChangeDelaySeconds() * 1000L;
-        if (!alliances.scheduleAlly(self.getId(), other.getId(), now, delayMs)) {
+        AllianceState.ScheduleResult res = alliances.scheduleAlly(self.getId(), other.getId(), now, delayMs, config.maxAllies());
+        if (res == AllianceState.ScheduleResult.LIMIT_REACHED) {
+            return AllianceResult.LIMIT_REACHED;
+        }
+        if (res != AllianceState.ScheduleResult.SCHEDULED) {
             return AllianceResult.ALREADY_IN_STATE;
         }
         saveAsync();
@@ -604,5 +608,5 @@ public final class TeamService {
     public enum BanResult { SUCCESS, NOT_IN_TEAM, NOT_AUTHORIZED, CANNOT_TARGET_SELF, ROSTER_LOCKED, ROLE_TOO_HIGH }
     public enum RoleChangeResult { SUCCESS, NOT_IN_TEAM, NOT_OWNER, NOT_IN_YOUR_TEAM, INVALID_TRANSITION }
     public enum SimpleResult { SUCCESS, NOT_IN_TEAM, NOT_OWNER, NOT_AUTHORIZED, INVALID_VALUE, ALREADY_EXISTS, TARGET_NOT_FOUND }
-    public enum AllianceResult { SUCCESS, NOT_IN_TEAM, NOT_OWNER, TEAM_NOT_FOUND, SELF_TEAM, ALREADY_IN_STATE }
+    public enum AllianceResult { SUCCESS, NOT_IN_TEAM, NOT_OWNER, TEAM_NOT_FOUND, SELF_TEAM, ALREADY_IN_STATE, LIMIT_REACHED }
 }

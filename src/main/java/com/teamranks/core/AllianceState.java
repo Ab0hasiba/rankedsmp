@@ -83,24 +83,59 @@ public final class AllianceState {
         return activeAllies.contains(new Pair(a, b));
     }
 
+    public enum ScheduleResult {
+        SCHEDULED,
+        ALREADY_IN_STATE,
+        LIMIT_REACHED
+    }
+
     /**
-     * Schedules forming an alliance between a and b after delayMillis.
-     * Returns false if already allied (with no pending break) or already pending ally.
+     * Counts active allies plus pending ally-forming transitions for a team.
+     */
+    public int countAlliesAndPending(UUID teamId, long nowMillis) {
+        advanceTo(nowMillis);
+        Set<UUID> allies = new HashSet<>();
+        for (Pair p : activeAllies) {
+            if (p.contains(teamId)) {
+                allies.add(p.other(teamId));
+            }
+        }
+        for (Transition t : pendingTransitions.values()) {
+            if (t.targetAllied() && t.pair().contains(teamId)) {
+                allies.add(t.pair().other(teamId));
+            }
+        }
+        return allies.size();
+    }
+
+    /**
+     * Schedules forming an alliance between a and b after delayMillis with no limit check.
      */
     public boolean scheduleAlly(UUID a, UUID b, long nowMillis, long delayMillis) {
+        return scheduleAlly(a, b, nowMillis, delayMillis, Integer.MAX_VALUE) == ScheduleResult.SCHEDULED;
+    }
+
+    /**
+     * Schedules forming an alliance between a and b after delayMillis, enforcing maxAllies
+     * per team (counting active + pending ally transitions).
+     */
+    public ScheduleResult scheduleAlly(UUID a, UUID b, long nowMillis, long delayMillis, int maxAllies) {
         advanceTo(nowMillis);
         Pair pair = new Pair(a, b);
         Transition existing = pendingTransitions.get(pair);
         if (existing != null && existing.targetAllied()) {
-            return false;
+            return ScheduleResult.ALREADY_IN_STATE;
         }
         if (activeAllies.contains(pair)) {
             // Cancel a pending neutral transition
             if (existing != null && !existing.targetAllied()) {
                 pendingTransitions.remove(pair);
-                return true;
+                return ScheduleResult.SCHEDULED;
             }
-            return false;
+            return ScheduleResult.ALREADY_IN_STATE;
+        }
+        if (countAlliesAndPending(a, nowMillis) >= maxAllies || countAlliesAndPending(b, nowMillis) >= maxAllies) {
+            return ScheduleResult.LIMIT_REACHED;
         }
         long effectiveAt = nowMillis + Math.max(0L, delayMillis);
         if (delayMillis <= 0L) {
@@ -108,7 +143,7 @@ public final class AllianceState {
         } else {
             pendingTransitions.put(pair, new Transition(pair, true, effectiveAt));
         }
-        return true;
+        return ScheduleResult.SCHEDULED;
     }
 
     /**

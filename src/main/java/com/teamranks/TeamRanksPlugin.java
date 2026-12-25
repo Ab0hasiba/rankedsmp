@@ -9,6 +9,9 @@ import com.teamranks.core.Ladder;
 import com.teamranks.listener.BuffListener;
 import com.teamranks.listener.ChatListener;
 import com.teamranks.listener.ChestClaimListener;
+import com.teamranks.listener.DamageListener;
+import com.teamranks.listener.DeathListener;
+import com.teamranks.listener.HazardListener;
 import com.teamranks.listener.StorageListener;
 import com.teamranks.listener.TeamEnderChestListener;
 import com.teamranks.listener.TeamPvpListener;
@@ -18,8 +21,10 @@ import com.teamranks.service.AsyncSaveQueue;
 import com.teamranks.service.BuffService;
 import com.teamranks.service.ChatService;
 import com.teamranks.service.ChestClaimService;
+import com.teamranks.service.CombatService;
 import com.teamranks.service.CommandPolicyService;
 import com.teamranks.service.EconomyService;
+import com.teamranks.service.ModeService;
 import com.teamranks.service.StorageService;
 import com.teamranks.service.TeamEnderChestService;
 import com.teamranks.service.TeamService;
@@ -50,6 +55,8 @@ public final class TeamRanksPlugin extends JavaPlugin {
     private EconomyService economyService;
     private BuffService buffService;
     private StorageService storageService;
+    private CombatService combatService;
+    private ModeService modeService;
     private TeamService teamService;
     private AnnouncementService announcementService;
 
@@ -98,12 +105,17 @@ public final class TeamRanksPlugin extends JavaPlugin {
         this.storageService = new StorageService(this, storageStore, saveQueue, buffService, pluginConfig, messages);
         this.storageService.loadAll();
 
+        this.combatService = new CombatService(teamService, pluginConfig);
+        this.teleportService.setCombatTagCheck(combatService::isTagged);
+        this.modeService = new ModeService(this, teamService, buffService, combatService, announcementService, pluginConfig, messages);
+        this.modeService.startScheduler();
+
         PluginCommand tr = getCommand("tr");
         if (tr != null) {
             TeamRanksCommand executor = new TeamRanksCommand(
                     this, teamService, chatService, teleportService,
                     enderChestService, chestClaimService, economyService,
-                    storageService, announcementService, policyService
+                    storageService, modeService, announcementService, policyService
             );
             tr.setExecutor(executor);
             tr.setTabCompleter(executor);
@@ -120,10 +132,13 @@ public final class TeamRanksPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new TeamEnderChestListener(enderChestService), this);
         getServer().getPluginManager().registerEvents(new BuffListener(this, buffService), this);
         getServer().getPluginManager().registerEvents(new StorageListener(this, storageService), this);
+        getServer().getPluginManager().registerEvents(new HazardListener(combatService), this);
+        getServer().getPluginManager().registerEvents(new DamageListener(combatService), this);
+        getServer().getPluginManager().registerEvents(new DeathListener(combatService, modeService), this);
 
         PluginCommand rank = getCommand("rank");
         if (rank != null) {
-            RankCommand rankExecutor = new RankCommand(this, teamService, announcementService);
+            RankCommand rankExecutor = new RankCommand(this, teamService, modeService, announcementService);
             rank.setExecutor(rankExecutor);
             rank.setTabCompleter(rankExecutor);
         } else {
@@ -135,6 +150,9 @@ public final class TeamRanksPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (modeService != null) {
+            modeService.stopScheduler();
+        }
         if (buffService != null) {
             buffService.removeAllHealthModifiers();
         }
@@ -188,6 +206,20 @@ public final class TeamRanksPlugin extends JavaPlugin {
         if (storageService != null) {
             storageService.setConfig(pluginConfig, messages);
         }
+        if (combatService != null) {
+            combatService.setConfig(pluginConfig);
+        }
+        if (modeService != null) {
+            modeService.setConfig(pluginConfig, messages);
+        }
+    }
+
+    public ModeService getModeService() {
+        return modeService;
+    }
+
+    public CombatService getCombatService() {
+        return combatService;
     }
 
     public BuffService getBuffService() {
