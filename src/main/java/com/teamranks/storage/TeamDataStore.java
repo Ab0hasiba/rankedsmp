@@ -1,5 +1,6 @@
 package com.teamranks.storage;
 
+import com.teamranks.core.AllianceState;
 import com.teamranks.core.GameMode;
 import com.teamranks.core.Ladder;
 import com.teamranks.core.Team;
@@ -125,10 +126,36 @@ public final class TeamDataStore {
                 }
             }
         }
-        return new LoadedState(mode, running, teams);
+        AllianceState alliances = new AllianceState();
+        ConfigurationSection allySec = yaml.getConfigurationSection("alliances");
+        if (allySec != null) {
+            for (String entry : allySec.getStringList("active")) {
+                String[] parts = entry.split(":");
+                if (parts.length == 2) {
+                    try {
+                        alliances.loadActive(new AllianceState.Pair(UUID.fromString(parts[0]), UUID.fromString(parts[1])));
+                    } catch (IllegalArgumentException ignored) {
+                    }
+                }
+            }
+            for (String entry : allySec.getStringList("pending")) {
+                String[] parts = entry.split(":");
+                if (parts.length == 4) {
+                    try {
+                        AllianceState.Pair pair = new AllianceState.Pair(UUID.fromString(parts[0]), UUID.fromString(parts[1]));
+                        boolean targetAllied = Boolean.parseBoolean(parts[2]);
+                        long effectiveAt = Long.parseLong(parts[3]);
+                        alliances.loadPending(new AllianceState.Transition(pair, targetAllied, effectiveAt));
+                    } catch (IllegalArgumentException ignored) {
+                    }
+                }
+            }
+        }
+        alliances.advanceTo(System.currentTimeMillis());
+        return new LoadedState(mode, running, teams, alliances);
     }
 
-    public String serializeSnapshot(GameMode mode, boolean running, Ladder ladder) {
+    public String serializeSnapshot(GameMode mode, boolean running, Ladder ladder, AllianceState alliances) {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("mode", mode == null ? null : mode.name());
         yaml.set("running", running);
@@ -178,6 +205,18 @@ public final class TeamDataStore {
             }
         }
         yaml.set("order", order);
+        if (alliances != null) {
+            List<String> activeList = new ArrayList<>();
+            for (AllianceState.Pair p : alliances.snapshotActive()) {
+                activeList.add(p.first() + ":" + p.second());
+            }
+            List<String> pendingList = new ArrayList<>();
+            for (AllianceState.Transition t : alliances.snapshotPending()) {
+                pendingList.add(t.pair().first() + ":" + t.pair().second() + ":" + t.targetAllied() + ":" + t.effectiveAtMillis());
+            }
+            yaml.set("alliances.active", activeList);
+            yaml.set("alliances.pending", pendingList);
+        }
         return yaml.saveToString();
     }
 
@@ -204,6 +243,6 @@ public final class TeamDataStore {
         yaml.set(base + ".pitch", loc.pitch());
     }
 
-    public record LoadedState(GameMode mode, boolean running, List<Team> teams) {
+    public record LoadedState(GameMode mode, boolean running, List<Team> teams, AllianceState alliances) {
     }
 }

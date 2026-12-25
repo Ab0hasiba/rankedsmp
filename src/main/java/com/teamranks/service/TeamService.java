@@ -1,6 +1,7 @@
 package com.teamranks.service;
 
 import com.teamranks.config.PluginConfig;
+import com.teamranks.core.AllianceState;
 import com.teamranks.core.CooldownTracker;
 import com.teamranks.core.GameMode;
 import com.teamranks.core.Ladder;
@@ -29,6 +30,7 @@ public final class TeamService {
 
     private final Ladder ladder;
     private final CooldownTracker cooldowns;
+    private final AllianceState alliances = new AllianceState();
     private final TeamDataStore teamStore;
     private final CooldownDataStore cooldownStore;
     private final AsyncSaveQueue saveQueue;
@@ -80,6 +82,18 @@ public final class TeamService {
         return cooldowns;
     }
 
+    public AllianceState getAlliances() {
+        return alliances;
+    }
+
+    public boolean areAllied(UUID teamA, UUID teamB) {
+        return alliances.areAllied(teamA, teamB, System.currentTimeMillis());
+    }
+
+    public Set<UUID> getAlliesOf(UUID teamId) {
+        return alliances.getAlliesOf(teamId, System.currentTimeMillis());
+    }
+
     public GameMode getActiveMode() {
         return activeMode;
     }
@@ -105,19 +119,29 @@ public final class TeamService {
         }
         this.activeMode = loaded.mode();
         this.running = loaded.running();
+        alliances.clear();
+        if (loaded.alliances() != null) {
+            for (AllianceState.Pair p : loaded.alliances().snapshotActive()) {
+                alliances.loadActive(p);
+            }
+            for (AllianceState.Transition t : loaded.alliances().snapshotPending()) {
+                alliances.loadPending(t);
+            }
+        }
+        alliances.advanceTo(now);
         cooldowns.clearAll();
         cooldownStore.loadInto(cooldowns, now);
     }
 
     public void saveAsync() {
         long now = System.currentTimeMillis();
-        saveQueue.enqueue(teamStore.getFile(), teamStore.serializeSnapshot(activeMode, running, ladder));
+        saveQueue.enqueue(teamStore.getFile(), teamStore.serializeSnapshot(activeMode, running, ladder, alliances));
         saveQueue.enqueue(cooldownStore.getFile(), cooldownStore.serializeSnapshot(cooldowns, now));
     }
 
     public void saveNow() {
         long now = System.currentTimeMillis();
-        saveQueue.writeNow(teamStore.getFile(), teamStore.serializeSnapshot(activeMode, running, ladder));
+        saveQueue.writeNow(teamStore.getFile(), teamStore.serializeSnapshot(activeMode, running, ladder, alliances));
         saveQueue.writeNow(cooldownStore.getFile(), cooldownStore.serializeSnapshot(cooldowns, now));
     }
 
@@ -260,6 +284,7 @@ public final class TeamService {
         long now = System.currentTimeMillis();
         if (team.getRosterSize() == 1) {
             ladder.removeTeam(team.getId());
+            alliances.removeTeam(team.getId());
             clearInvitesForTeam(team.getId());
         } else {
             ladder.removeMember(team.getId(), playerId);
@@ -311,9 +336,222 @@ public final class TeamService {
             return DisbandResult.ROSTER_LOCKED;
         }
         ladder.removeTeam(team.getId());
+        alliances.removeTeam(team.getId());
         clearInvitesForTeam(team.getId());
         saveAsync();
         return DisbandResult.SUCCESS;
+    }
+
+    public JoinResult joinOpenTeam(UUID playerId, String teamName) {
+        if (ladder.getTeamOfPlayer(playerId).isPresent()) {
+            return JoinResult.ALREADY_IN_TEAM;
+        }
+        long now = System.currentTimeMillis();
+        if (cooldowns.isOnCooldown(playerId, now)) {
+            return JoinResult.ON_COOLDOWN;
+        }
+        Optional<Team> opt = ladder.getByName(teamName);
+        if (opt.isEmpty()) {
+            return JoinResult.TEAM_NOT_FOUND;
+        }
+        Team team = opt.get();
+        if (!team.isOpen()) {
+            return JoinResult.NOT_OPEN;
+        }
+        if (team.isBanned(playerId)) {
+            return JoinResult.BANNED;
+        }
+        if (isRosterLocked(team.getId())) {
+            return JoinResult.ROSTER_LOCKED;
+        }
+        if (!ladder.addMember(team.getId(), playerId, config.maxTeamSize())) {
+            return JoinResult.TEAM_FULL;
+        }
+        pendingInvites.remove(playerId);
+        saveAsync();
+        return JoinResult.SUCCESS;
+    }
+
+    public SimpleResult setOpen(UUID actorId, boolean open) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(actorId);
+        if (opt.isEmpty()) return SimpleResult.NOT_IN_TEAM;
+        Team team = opt.get();
+        if (!team.isOwner(actorId)) return SimpleResult.NOT_OWNER;
+        team.setOpen(open);
+        saveAsync();
+        return SimpleResult.SUCCESS;
+    }
+
+    public SimpleResult setPvp(UUID actorId, boolean enabled) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(actorId);
+        if (opt.isEmpty()) return SimpleResult.NOT_IN_TEAM;
+        Team team = opt.get();
+        if (!team.isAdminOrOwner(actorId)) return SimpleResult.NOT_AUTHORIZED;
+        team.setPvpEnabled(enabled);
+        saveAsync();
+        return SimpleResult.SUCCESS;
+    }
+
+    public BanResult banPlayer(UUID actorId, UUID targetId) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(actorId);
+        if (opt.isEmpty()) return BanResult.NOT_IN_TEAM;
+        Team team = opt.get();
+        TeamRole actorRole = team.getRole(actorId);
+        if (actorRole == null || !actorRole.canManageTeam()) return BanResult.NOT_AUTHORIZED;
+        if (actorId.equals(targetId)) return BanResult.CANNOT_TARGET_SELF;
+        if (isRosterLocked(team.getId())) return BanResult.ROSTER_LOCKED;
+        if (team.hasMember(targetId)) {
+            TeamRole targetRole = team.getRole(targetId);
+            if (!actorRole.canBan(targetRole)) return BanResult.ROLE_TOO_HIGH;
+            ladder.removeMember(team.getId(), targetId);
+            cooldowns.setCooldown(targetId, System.currentTimeMillis(), config.rejoinCooldownSeconds() * 1000L);
+        }
+        team.ban(targetId);
+        saveAsync();
+        return BanResult.SUCCESS;
+    }
+
+    public SimpleResult unbanPlayer(UUID actorId, UUID targetId) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(actorId);
+        if (opt.isEmpty()) return SimpleResult.NOT_IN_TEAM;
+        Team team = opt.get();
+        if (!team.isAdminOrOwner(actorId)) return SimpleResult.NOT_AUTHORIZED;
+        if (!team.unban(targetId)) return SimpleResult.TARGET_NOT_FOUND;
+        saveAsync();
+        return SimpleResult.SUCCESS;
+    }
+
+    public RoleChangeResult promoteMember(UUID ownerId, UUID targetId) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(ownerId);
+        if (opt.isEmpty()) return RoleChangeResult.NOT_IN_TEAM;
+        Team team = opt.get();
+        if (!team.isOwner(ownerId)) return RoleChangeResult.NOT_OWNER;
+        if (!team.hasMember(targetId)) return RoleChangeResult.NOT_IN_YOUR_TEAM;
+        TeamRole current = team.getRole(targetId);
+        if (!TeamRole.OWNER.canPromoteTo(current, TeamRole.ADMIN)) return RoleChangeResult.INVALID_TRANSITION;
+        team.setRole(targetId, TeamRole.ADMIN);
+        saveAsync();
+        return RoleChangeResult.SUCCESS;
+    }
+
+    public RoleChangeResult demoteMember(UUID ownerId, UUID targetId) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(ownerId);
+        if (opt.isEmpty()) return RoleChangeResult.NOT_IN_TEAM;
+        Team team = opt.get();
+        if (!team.isOwner(ownerId)) return RoleChangeResult.NOT_OWNER;
+        if (!team.hasMember(targetId)) return RoleChangeResult.NOT_IN_YOUR_TEAM;
+        TeamRole current = team.getRole(targetId);
+        if (!TeamRole.OWNER.canDemoteFrom(current)) return RoleChangeResult.INVALID_TRANSITION;
+        team.setRole(targetId, TeamRole.MEMBER);
+        saveAsync();
+        return RoleChangeResult.SUCCESS;
+    }
+
+    public RoleChangeResult transferOwnership(UUID ownerId, UUID targetId) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(ownerId);
+        if (opt.isEmpty()) return RoleChangeResult.NOT_IN_TEAM;
+        Team team = opt.get();
+        if (!team.isOwner(ownerId)) return RoleChangeResult.NOT_OWNER;
+        if (!team.hasMember(targetId)) return RoleChangeResult.NOT_IN_YOUR_TEAM;
+        if (ownerId.equals(targetId)) return RoleChangeResult.INVALID_TRANSITION;
+        team.setOwnerId(targetId);
+        saveAsync();
+        return RoleChangeResult.SUCCESS;
+    }
+
+    public SimpleResult renameTeam(UUID ownerId, String newName) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(ownerId);
+        if (opt.isEmpty()) return SimpleResult.NOT_IN_TEAM;
+        Team team = opt.get();
+        if (!team.isOwner(ownerId)) return SimpleResult.NOT_OWNER;
+        if (!isValidTeamName(newName)) return SimpleResult.INVALID_VALUE;
+        Optional<Team> existing = ladder.getByName(newName);
+        if (existing.isPresent() && !existing.get().getId().equals(team.getId())) {
+            return SimpleResult.ALREADY_EXISTS;
+        }
+        team.setName(newName);
+        saveAsync();
+        return SimpleResult.SUCCESS;
+    }
+
+    public SimpleResult setDescription(UUID ownerId, String desc) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(ownerId);
+        if (opt.isEmpty()) return SimpleResult.NOT_IN_TEAM;
+        Team team = opt.get();
+        if (!team.isOwner(ownerId)) return SimpleResult.NOT_OWNER;
+        if (desc.length() > config.maxDescriptionLength()) return SimpleResult.INVALID_VALUE;
+        team.setDescription(desc);
+        saveAsync();
+        return SimpleResult.SUCCESS;
+    }
+
+    public SimpleResult setTag(UUID ownerId, String tag) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(ownerId);
+        if (opt.isEmpty()) return SimpleResult.NOT_IN_TEAM;
+        Team team = opt.get();
+        if (!team.isOwner(ownerId)) return SimpleResult.NOT_OWNER;
+        if (tag.length() > config.maxTagLength()) return SimpleResult.INVALID_VALUE;
+        team.setTag(tag);
+        saveAsync();
+        return SimpleResult.SUCCESS;
+    }
+
+    public SimpleResult setColor(UUID ownerId, String color) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(ownerId);
+        if (opt.isEmpty()) return SimpleResult.NOT_IN_TEAM;
+        Team team = opt.get();
+        if (!team.isOwner(ownerId)) return SimpleResult.NOT_OWNER;
+        team.setColor(color);
+        saveAsync();
+        return SimpleResult.SUCCESS;
+    }
+
+    public SimpleResult setMemberTitle(UUID ownerId, UUID targetId, String title) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(ownerId);
+        if (opt.isEmpty()) return SimpleResult.NOT_IN_TEAM;
+        Team team = opt.get();
+        if (!team.isOwner(ownerId)) return SimpleResult.NOT_OWNER;
+        if (!team.hasMember(targetId)) return SimpleResult.TARGET_NOT_FOUND;
+        if (title.length() > 24) return SimpleResult.INVALID_VALUE;
+        team.setTitle(targetId, title);
+        saveAsync();
+        return SimpleResult.SUCCESS;
+    }
+
+    public AllianceResult requestAlly(UUID ownerId, String otherTeamName) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(ownerId);
+        if (opt.isEmpty()) return AllianceResult.NOT_IN_TEAM;
+        Team self = opt.get();
+        if (!self.isOwner(ownerId)) return AllianceResult.NOT_OWNER;
+        Optional<Team> otherOpt = ladder.getByName(otherTeamName);
+        if (otherOpt.isEmpty()) return AllianceResult.TEAM_NOT_FOUND;
+        Team other = otherOpt.get();
+        if (self.getId().equals(other.getId())) return AllianceResult.SELF_TEAM;
+        long now = System.currentTimeMillis();
+        long delayMs = config.allianceChangeDelaySeconds() * 1000L;
+        if (!alliances.scheduleAlly(self.getId(), other.getId(), now, delayMs)) {
+            return AllianceResult.ALREADY_IN_STATE;
+        }
+        saveAsync();
+        return AllianceResult.SUCCESS;
+    }
+
+    public AllianceResult requestNeutral(UUID ownerId, String otherTeamName) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(ownerId);
+        if (opt.isEmpty()) return AllianceResult.NOT_IN_TEAM;
+        Team self = opt.get();
+        if (!self.isOwner(ownerId)) return AllianceResult.NOT_OWNER;
+        Optional<Team> otherOpt = ladder.getByName(otherTeamName);
+        if (otherOpt.isEmpty()) return AllianceResult.TEAM_NOT_FOUND;
+        Team other = otherOpt.get();
+        if (self.getId().equals(other.getId())) return AllianceResult.SELF_TEAM;
+        long now = System.currentTimeMillis();
+        long delayMs = config.allianceChangeDelaySeconds() * 1000L;
+        if (!alliances.scheduleNeutral(self.getId(), other.getId(), now, delayMs)) {
+            return AllianceResult.ALREADY_IN_STATE;
+        }
+        saveAsync();
+        return AllianceResult.SUCCESS;
     }
 
     public Set<String> getPendingInviteTeamNames(UUID playerId) {
@@ -342,4 +580,9 @@ public final class TeamService {
     public enum LeaveResult { SUCCESS, NOT_IN_TEAM, ROSTER_LOCKED }
     public enum KickResult { SUCCESS, NOT_IN_TEAM, NOT_AUTHORIZED, CANNOT_KICK_SELF, ROSTER_LOCKED, NOT_IN_YOUR_TEAM, ROLE_TOO_HIGH }
     public enum DisbandResult { SUCCESS, NOT_IN_TEAM, NOT_OWNER, ROSTER_LOCKED }
+    public enum JoinResult { SUCCESS, ALREADY_IN_TEAM, ON_COOLDOWN, TEAM_NOT_FOUND, NOT_OPEN, BANNED, ROSTER_LOCKED, TEAM_FULL }
+    public enum BanResult { SUCCESS, NOT_IN_TEAM, NOT_AUTHORIZED, CANNOT_TARGET_SELF, ROSTER_LOCKED, ROLE_TOO_HIGH }
+    public enum RoleChangeResult { SUCCESS, NOT_IN_TEAM, NOT_OWNER, NOT_IN_YOUR_TEAM, INVALID_TRANSITION }
+    public enum SimpleResult { SUCCESS, NOT_IN_TEAM, NOT_OWNER, NOT_AUTHORIZED, INVALID_VALUE, ALREADY_EXISTS, TARGET_NOT_FOUND }
+    public enum AllianceResult { SUCCESS, NOT_IN_TEAM, NOT_OWNER, TEAM_NOT_FOUND, SELF_TEAM, ALREADY_IN_STATE }
 }

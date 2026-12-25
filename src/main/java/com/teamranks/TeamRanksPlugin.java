@@ -6,8 +6,11 @@ import com.teamranks.config.Messages;
 import com.teamranks.config.PluginConfig;
 import com.teamranks.core.CooldownTracker;
 import com.teamranks.core.Ladder;
+import com.teamranks.listener.ChatListener;
+import com.teamranks.listener.TeamPvpListener;
 import com.teamranks.service.AnnouncementService;
 import com.teamranks.service.AsyncSaveQueue;
+import com.teamranks.service.ChatService;
 import com.teamranks.service.CommandPolicyService;
 import com.teamranks.service.TeamService;
 import com.teamranks.storage.CooldownDataStore;
@@ -26,6 +29,7 @@ public final class TeamRanksPlugin extends JavaPlugin {
     private Messages messages;
     private AsyncSaveQueue saveQueue;
     private CommandPolicyService policyService;
+    private ChatService chatService;
     private TeamService teamService;
     private AnnouncementService announcementService;
 
@@ -41,6 +45,7 @@ public final class TeamRanksPlugin extends JavaPlugin {
         this.saveQueue = new AsyncSaveQueue(getLogger());
         this.announcementService = new AnnouncementService();
         this.policyService = new CommandPolicyService(pluginConfig);
+        this.chatService = new ChatService();
 
         TeamDataStore teamStore = new TeamDataStore(dataDir, getLogger());
         CooldownDataStore cooldownStore = new CooldownDataStore(dataDir, getLogger());
@@ -56,12 +61,16 @@ public final class TeamRanksPlugin extends JavaPlugin {
 
         PluginCommand tr = getCommand("tr");
         if (tr != null) {
-            TeamRanksCommand executor = new TeamRanksCommand(this, teamService, announcementService, policyService);
+            TeamRanksCommand executor = new TeamRanksCommand(this, teamService, chatService, announcementService, policyService);
             tr.setExecutor(executor);
             tr.setTabCompleter(executor);
         } else {
             getLogger().severe("Command 'tr' is missing from plugin.yml!");
         }
+
+        getServer().getPluginManager().registerEvents(
+                new ChatListener(this, teamService, chatService, announcementService, messages), this);
+        getServer().getPluginManager().registerEvents(new TeamPvpListener(teamService), this);
 
         PluginCommand rank = getCommand("rank");
         if (rank != null) {

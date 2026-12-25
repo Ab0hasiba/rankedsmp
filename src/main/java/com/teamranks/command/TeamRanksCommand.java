@@ -7,6 +7,7 @@ import com.teamranks.core.GameMode;
 import com.teamranks.core.Team;
 import com.teamranks.core.TeamRole;
 import com.teamranks.service.AnnouncementService;
+import com.teamranks.service.ChatService;
 import com.teamranks.service.CommandPolicyService;
 import com.teamranks.service.TeamService;
 import org.bukkit.Bukkit;
@@ -33,19 +34,24 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
 
     private final TeamRanksPlugin plugin;
     private final TeamService teams;
+    private final ChatService chat;
     private final AnnouncementService announcements;
     private final CommandPolicyService policy;
+    private final TeamSocialCommands social;
 
     public TeamRanksCommand(
             TeamRanksPlugin plugin,
             TeamService teams,
+            ChatService chat,
             AnnouncementService announcements,
             CommandPolicyService policy
     ) {
         this.plugin = plugin;
         this.teams = teams;
+        this.chat = chat;
         this.announcements = announcements;
         this.policy = policy;
+        this.social = new TeamSocialCommands(plugin, teams, chat, announcements, policy);
     }
 
     @Override
@@ -66,10 +72,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
             case "top" -> handleTop(sender, msg);
             case "info" -> handleInfo(sender, args, msg);
             case "admin" -> handleAdminStub(sender, args, msg);
-            case "join", "open", "ban", "unban", "promote", "demote", "setowner",
-                 "name", "description", "tag", "color", "title", "list", "rank",
-                 "chat", "allychat", "ally", "neutral", "pvp",
-                 "home", "sethome", "delhome", "warp", "warps", "setwarp", "delwarp",
+            case "home", "sethome", "delhome", "warp", "warps", "setwarp", "delwarp",
                  "echest", "chest", "bal", "baltop", "deposit", "withdraw",
                  "storage", "claim" -> {
                 if (!policy.checkPermission(sender, "teamranks.cmd." + sub, msg)) {
@@ -91,7 +94,11 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
                 plugin.reloadPluginConfig();
                 msg.send(sender, "reloaded");
             }
-            default -> msg.send(sender, "unknown-subcommand");
+            default -> {
+                if (!social.handle(sender, sub, args, msg)) {
+                    msg.send(sender, "unknown-subcommand");
+                }
+            }
         }
         return true;
     }
@@ -108,6 +115,12 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length >= 2 && args[1].equalsIgnoreCase("version")) {
             sender.sendMessage(msg.raw("<gold>TeamRanks</gold> <gray>v" + plugin.getPluginMeta().getVersion() + "</gray>"));
+            return;
+        }
+        if (args.length >= 2 && args[1].equalsIgnoreCase("spy")) {
+            if (!(sender instanceof Player p)) { msg.send(sender, "player-only"); return; }
+            boolean enabled = chat.toggleSpy(p.getUniqueId());
+            p.sendMessage(msg.raw("<green>Chat spy is now " + (enabled ? "<yellow>ON</yellow>" : "<gray>OFF</gray>") + ".</green>"));
             return;
         }
         msg.send(sender, "not-implemented");
