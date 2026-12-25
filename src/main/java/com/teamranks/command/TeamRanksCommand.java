@@ -11,6 +11,7 @@ import com.teamranks.service.ChatService;
 import com.teamranks.service.ChestClaimService;
 import com.teamranks.service.CommandPolicyService;
 import com.teamranks.service.EconomyService;
+import com.teamranks.service.StorageService;
 import com.teamranks.service.TeamEnderChestService;
 import com.teamranks.service.TeamService;
 import com.teamranks.service.TeleportService;
@@ -46,6 +47,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
     private final TeamEnderChestService echests;
     private final ChestClaimService claims;
     private final EconomyService economy;
+    private final StorageService storage;
 
     public TeamRanksCommand(
             TeamRanksPlugin plugin,
@@ -55,6 +57,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
             TeamEnderChestService echests,
             ChestClaimService claims,
             EconomyService economy,
+            StorageService storage,
             AnnouncementService announcements,
             CommandPolicyService policy
     ) {
@@ -64,6 +67,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
         this.echests = echests;
         this.claims = claims;
         this.economy = economy;
+        this.storage = storage;
         this.announcements = announcements;
         this.policy = policy;
         this.social = new TeamSocialCommands(plugin, teams, chat, announcements, policy);
@@ -88,8 +92,13 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
             case "top" -> handleTop(sender, msg);
             case "info" -> handleInfo(sender, args, msg);
             case "admin" -> handleAdminStub(sender, args, msg);
-            case "storage", "claim" -> {
-                if (!policy.checkPermission(sender, "teamranks.cmd." + sub, msg)) {
+            case "storage" -> {
+                if (!(sender instanceof Player p)) { msg.send(sender, "player-only"); return true; }
+                if (!policy.checkPermission(p, "teamranks.cmd.storage", msg)) return true;
+                storage.open(p);
+            }
+            case "claim" -> {
+                if (!policy.checkPermission(sender, "teamranks.cmd.claim", msg)) {
                     return true;
                 }
                 msg.send(sender, "not-implemented");
