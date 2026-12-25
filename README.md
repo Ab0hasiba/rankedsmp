@@ -42,11 +42,11 @@ sizeFactor = 1 / (1 + 0.25 × (rosterSize − 1))
 
 | Minecraft Version | Paper Build Status | Compiled (`-Xlint:deprecation -Xlint:removal`) | Unit Tests (JUnit 5) | In-Game Testing |
 |---|---|---|---|---|
-| `1.21.11` | Stable (`1.21.11-R0.1-SNAPSHOT`) | ✅ Verified (`0` warnings) | ✅ 37/37 passed | ⏳ Pending user in-game test |
-| `26.1` | Stable (`26.1.2.build.74-stable`) | ⏳ CI configured (needs Java 25) | — | ⏳ Pending user in-game test |
-| `26.2` | Stable (`26.2.build.134-stable`) | ⏳ CI configured (needs Java 25) | — | ⏳ Pending user in-game test |
-| `26.3` | Stable (`26.3.build.206-stable`) | ⏳ CI configured (needs Java 25) | — | ⏳ Pending user in-game test |
-| `26.4` | Beta/Experimental (`26.4.1.build.90-beta`) | ⏳ CI configured (needs Java 25) | — | ⏳ Pending user in-game test |
+| `1.21.11` | Stable (`1.21.11-R0.1-SNAPSHOT`) | ✅ Verified (local & CI, `0` warnings) | ✅ 37/37 passed | ⏳ Pending user in-game test |
+| `26.1` | Stable (`26.1.2.build.74-stable`) | ✅ Verified (CI run `51786095543`) | — | ⏳ Pending user in-game test |
+| `26.2` | Stable (`26.2.build.134-stable`) | ✅ Verified (CI run `51786095543`) | — | ⏳ Pending user in-game test |
+| `26.3` | Stable (`26.3.build.206-stable`) | ✅ Verified (CI run `51786095543`) | — | ⏳ Pending user in-game test |
+| `26.4` | Beta/Experimental (`26.4.1.build.90-beta`) | ✅ Verified (CI run `51786095543`) | — | ⏳ Pending user in-game test |
 
 ### In-Game Test Items (Requires Live Server)
 - Plugin loads with no warnings or errors
