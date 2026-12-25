@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test-1-21-11:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build and run unit tests (Paper 1.21.11)
+        run: ./gradlew build test
+
+  compile-check-26x:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        paperApi:
+          - "26.1.2.build.74-stable"
+          - "26.2.build.134-stable"
+          - "26.3.build.206-stable"
+          - "26.4.1.build.90-beta"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile-check against Paper ${{ matrix.paperApi }}
+        run: ./gradlew compileJava -PpaperApiVersion=${{ matrix.paperApi }}

@@ -6,6 +6,7 @@ import com.teamranks.config.PluginConfig;
 import com.teamranks.core.GameMode;
 import com.teamranks.core.Team;
 import com.teamranks.core.TeamRole;
+import com.teamranks.integration.IntegrationService;
 import com.teamranks.service.AnnouncementService;
 import com.teamranks.service.ChatService;
 import com.teamranks.service.ChestClaimService;
@@ -46,6 +47,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
     private final CommandPolicyService policy;
     private final TeamSocialCommands social;
     private final TeamWorldCommands world;
+    private final TeamAdminCommands admin;
     private final TeamEnderChestService echests;
     private final ChestClaimService claims;
     private final EconomyService economy;
@@ -64,6 +66,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
             StorageService storage,
             ModeService modes,
             RewardService rewards,
+            IntegrationService integrations,
             AnnouncementService announcements,
             CommandPolicyService policy
     ) {
@@ -80,6 +83,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
         this.policy = policy;
         this.social = new TeamSocialCommands(plugin, teams, chat, announcements, policy);
         this.world = new TeamWorldCommands(plugin, teams, teleports, echests, claims, economy, policy);
+        this.admin = new TeamAdminCommands(plugin, teams, chat, claims, echests, modes, integrations);
     }
 
     @Override
@@ -99,7 +103,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
             case "disband" -> handleDisband(sender, msg);
             case "top" -> handleTop(sender, msg);
             case "info" -> handleInfo(sender, args, msg);
-            case "admin" -> handleAdminStub(sender, args, msg);
+            case "admin" -> admin.handle(sender, args, msg);
             case "storage" -> {
                 if (!(sender instanceof Player p)) { msg.send(sender, "player-only"); return true; }
                 if (!policy.checkPermission(p, "teamranks.cmd.storage", msg)) return true;
@@ -606,7 +610,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
                         ? filterPrefix(List.of("wipe", "points"), args[1])
                         : List.of();
                 case "admin" -> sender.hasPermission(ADMIN_PERM)
-                        ? filterPrefix(List.of("reload", "version"), args[1])
+                        ? filterPrefix(TeamAdminCommands.SUBCOMMANDS, args[1])
                         : List.of();
                 default -> List.of();
             };

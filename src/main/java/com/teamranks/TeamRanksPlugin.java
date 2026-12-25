@@ -8,6 +8,7 @@ import com.teamranks.config.PluginConfig;
 import com.teamranks.config.RewardsConfig;
 import com.teamranks.core.CooldownTracker;
 import com.teamranks.core.Ladder;
+import com.teamranks.integration.IntegrationService;
 import com.teamranks.listener.BuffListener;
 import com.teamranks.listener.ChatListener;
 import com.teamranks.listener.ChestClaimListener;
@@ -67,6 +68,7 @@ public final class TeamRanksPlugin extends JavaPlugin {
     private ModeService modeService;
     private RewardService rewardService;
     private WeaponAbilityService abilityService;
+    private IntegrationService integrationService;
     private TeamService teamService;
     private AnnouncementService announcementService;
 
@@ -135,13 +137,15 @@ public final class TeamRanksPlugin extends JavaPlugin {
 
         this.teamService.setRosterLockCheck(modeService::isTeamRosterLocked);
         this.modeService.startScheduler();
+        this.integrationService = new IntegrationService(this, teamService, rewardService);
 
         PluginCommand tr = getCommand("tr");
         if (tr != null) {
             TeamRanksCommand executor = new TeamRanksCommand(
                     this, teamService, chatService, teleportService,
                     enderChestService, chestClaimService, economyService,
-                    storageService, modeService, rewardService, announcementService, policyService
+                    storageService, modeService, rewardService, integrationService,
+                    announcementService, policyService
             );
             tr.setExecutor(executor);
             tr.setTabCompleter(executor);
