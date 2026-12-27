@@ -72,7 +72,11 @@ public record PluginConfig(
         String tabUnrankedFormat,
         boolean tabHeaderFooterEnabled,
         String tabHeader,
-        int tabFooterTopTeams
+        int tabFooterTopTeams,
+        boolean dashboardEnabled,
+        String dashboardTitle,
+        int dashboardTopTeams,
+        long dashboardRefreshTicks
 ) {
 
     public long getCommandCooldown(String subcommand) {
@@ -206,6 +210,11 @@ public record PluginConfig(
                 "<gold><bold>TeamRanks</bold></gold> <dark_gray>|</dark_gray> <gray>{mode}</gray>");
         int tabFooterTopTeams = requireInt(cfg, "tab.header-footer.top-teams", 5, 0, 20, logger);
 
+        boolean dashboardEnabled = cfg.getBoolean("dashboard.enabled", true);
+        String dashboardTitle = cfg.getString("dashboard.title", "<gold><bold>TeamRanks</bold></gold>");
+        int dashboardTopTeams = requireInt(cfg, "dashboard.top-teams", 5, 0, 10, logger);
+        long dashboardRefreshTicks = requireLong(cfg, "dashboard.refresh-ticks", 20L, 5L, 200L, logger);
+
         return new PluginConfig(
                 maxTeamSize,
                 rejoinCooldown,
@@ -265,7 +274,11 @@ public record PluginConfig(
                 tabUnrankedFormat,
                 tabHeaderFooterEnabled,
                 tabHeader,
-                tabFooterTopTeams
+                tabFooterTopTeams,
+                dashboardEnabled,
+                dashboardTitle,
+                dashboardTopTeams,
+                dashboardRefreshTicks
         );
     }
 

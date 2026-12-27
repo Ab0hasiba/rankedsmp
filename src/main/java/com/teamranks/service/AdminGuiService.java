@@ -72,7 +72,8 @@ public final class AdminGuiService {
             new ToggleSetting(19, "announcements.rank-change.play-sound", "Rank Thunder Sound", Material.BELL, "Play thunder sound on rank changes"),
             new ToggleSetting(20, "abilities.enabled", "Weapon Abilities", Material.NETHERITE_SWORD, "Master switch for all 8 weapons"),
             new ToggleSetting(21, "abilities.passives-for-all-ranked", "All-Ranked Passives", Material.ENCHANTED_BOOK, "All ranked teams get weapon passives"),
-            new ToggleSetting(22, "abilities.team-choice.enabled", "Team Weapon Choice", Material.SMITHING_TABLE, "Each team owner picks one weapon")
+            new ToggleSetting(22, "abilities.team-choice.enabled", "Team Weapon Choice", Material.SMITHING_TABLE, "Each team owner picks one weapon"),
+            new ToggleSetting(23, "dashboard.enabled", "Points Dashboard", Material.OAK_SIGN, "Live sidebar points & rank dashboard")
     );
 
     private static final List<IntStepperSetting> STEPPERS = List.of(

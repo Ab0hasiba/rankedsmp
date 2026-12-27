@@ -35,6 +35,11 @@ public final class CombatService {
         return tags.isTagged(playerId, System.currentTimeMillis());
     }
 
+    public long getTagRemainingSeconds(UUID playerId) {
+        long ms = tags.getRemainingMillis(playerId, System.currentTimeMillis());
+        return ms <= 0L ? 0L : (ms + 999L) / 1000L;
+    }
+
     public UUID getLastAttacker(UUID victimId) {
         return tags.getAttacker(victimId, System.currentTimeMillis());
     }

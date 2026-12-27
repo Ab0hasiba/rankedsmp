@@ -264,3 +264,13 @@ tab:
     header: "<gold><bold>TeamRanks</bold></gold> <dark_gray>|</dark_gray> <gray>{mode}</gray>"
     # Number of top teams shown in the TAB footer (0 to hide the list).
     top-teams: 5
+
+dashboard:
+  # Show a live right-side scoreboard / points dashboard (built-in, no extra plugin required).
+  enabled: true
+  # Sidebar title (MiniMessage).
+  title: "<gold><bold>TeamRanks</bold></gold>"
+  # Number of top teams displayed on the dashboard (0 to hide leaderboard lines).
+  top-teams: 5
+  # Refresh interval in ticks (20 = 1 second).
+  refresh-ticks: 20

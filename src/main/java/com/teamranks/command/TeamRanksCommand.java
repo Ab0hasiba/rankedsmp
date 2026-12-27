@@ -13,6 +13,7 @@ import com.teamranks.service.AnnouncementService;
 import com.teamranks.service.ChatService;
 import com.teamranks.service.ChestClaimService;
 import com.teamranks.service.CommandPolicyService;
+import com.teamranks.service.DashboardService;
 import com.teamranks.service.EconomyService;
 import com.teamranks.service.ModeService;
 import com.teamranks.service.RewardService;
@@ -58,6 +59,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
     private final ModeService modes;
     private final RewardService rewards;
     private final WeaponChoiceGuiService weaponPicker;
+    private final DashboardService dashboard;
 
     public TeamRanksCommand(
             TeamRanksPlugin plugin,
@@ -73,6 +75,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
             IntegrationService integrations,
             AdminGuiService adminGui,
             WeaponChoiceGuiService weaponPicker,
+            DashboardService dashboard,
             AnnouncementService announcements,
             CommandPolicyService policy
     ) {
@@ -86,6 +89,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
         this.modes = modes;
         this.rewards = rewards;
         this.weaponPicker = weaponPicker;
+        this.dashboard = dashboard;
         this.announcements = announcements;
         this.policy = policy;
         this.social = new TeamSocialCommands(plugin, teams, chat, announcements, policy);
@@ -112,6 +116,12 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
             case "info" -> handleInfo(sender, args, msg);
             case "admin" -> admin.handle(sender, args, msg);
             case "weapon" -> handleWeapon(sender, args, msg);
+            case "board", "dashboard", "scoreboard" -> {
+                if (!(sender instanceof Player p)) { msg.send(sender, "player-only"); return true; }
+                if (!policy.checkPermission(p, "teamranks.cmd.board", msg)) return true;
+                boolean shown = dashboard.togglePlayer(p);
+                p.sendMessage(msg.raw("<green>Points dashboard is now " + (shown ? "<yellow>ON</yellow>" : "<gray>OFF</gray>") + ".</green>"));
+            }
             case "storage" -> {
                 if (!(sender instanceof Player p)) { msg.send(sender, "player-only"); return true; }
                 if (!policy.checkPermission(p, "teamranks.cmd.storage", msg)) return true;
@@ -581,6 +591,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(msg.parse("<yellow>/tr top</yellow> <gray>- View team rankings</gray>"));
         sender.sendMessage(msg.parse("<yellow>/tr info [team|player]</yellow> <gray>- View team details</gray>"));
         sender.sendMessage(msg.parse("<yellow>/tr weapon [type]</yellow> <gray>- Choose your team's weapon (owner)</gray>"));
+        sender.sendMessage(msg.parse("<yellow>/tr board</yellow> <gray>- Toggle the live points dashboard</gray>"));
         if (sender.hasPermission(ADMIN_PERM)) {
             sender.sendMessage(msg.parse("<red>/rank set <team> <rank> | /rank start</red> <gray>- Manual/random ranks</gray>"));
             sender.sendMessage(msg.parse("<red>/tr admin <subcommand> | reload</red>"));
@@ -614,7 +625,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
                     "top", "info", "list", "rank", "chat", "allychat", "ally", "neutral", "pvp",
                     "home", "sethome", "delhome", "warp", "warps", "setwarp", "delwarp",
                     "echest", "chest", "bal", "baltop", "deposit", "withdraw",
-                    "storage", "claim", "weapon", "help"
+                    "storage", "claim", "weapon", "board", "dashboard", "help"
             ));
             if (sender.hasPermission(ADMIN_PERM)) {
                 subs.addAll(List.of("admin", "start", "stop", "reset", "setrank", "setpoints", "reload"));

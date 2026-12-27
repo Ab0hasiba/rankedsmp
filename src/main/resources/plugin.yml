@@ -98,3 +98,4 @@ permissions:
   teamranks.cmd.storage: { default: true }
   teamranks.cmd.claim: { default: true }
   teamranks.cmd.weapon: { default: true }
+  teamranks.cmd.board: { default: true }

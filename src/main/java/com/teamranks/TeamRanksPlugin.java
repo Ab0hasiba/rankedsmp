@@ -30,6 +30,7 @@ import com.teamranks.service.ChatService;
 import com.teamranks.service.ChestClaimService;
 import com.teamranks.service.CombatService;
 import com.teamranks.service.CommandPolicyService;
+import com.teamranks.service.DashboardService;
 import com.teamranks.service.EconomyService;
 import com.teamranks.service.ModeService;
 import com.teamranks.service.RewardService;
@@ -74,6 +75,7 @@ public final class TeamRanksPlugin extends JavaPlugin {
     private RewardService rewardService;
     private WeaponAbilityService abilityService;
     private TabListService tabListService;
+    private DashboardService dashboardService;
     private AdminGuiService adminGuiService;
     private WeaponChoiceGuiService weaponChoiceGuiService;
     private IntegrationService integrationService;
@@ -137,6 +139,8 @@ public final class TeamRanksPlugin extends JavaPlugin {
         this.abilityService.startScheduler();
         this.tabListService = new TabListService(teamService, pluginConfig);
         this.modeService.setTabListService(tabListService);
+        this.dashboardService = new DashboardService(this, teamService, combatService, rewardService, pluginConfig);
+        this.dashboardService.startScheduler();
         this.teamService.setOnRosterOrRankChange(() -> {
             buffService.recalculateAll();
             rewardService.syncTimersWithCurrentRanks();
@@ -163,7 +167,8 @@ public final class TeamRanksPlugin extends JavaPlugin {
                     this, teamService, chatService, teleportService,
                     enderChestService, chestClaimService, economyService,
                     storageService, modeService, rewardService, integrationService,
-                    adminGuiService, weaponChoiceGuiService, announcementService, policyService
+                    adminGuiService, weaponChoiceGuiService, dashboardService,
+                    announcementService, policyService
             );
             tr.setExecutor(executor);
             tr.setTabCompleter(executor);
@@ -188,6 +193,7 @@ public final class TeamRanksPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new WeaponAbilityListener(this, abilityService), this);
         getServer().getPluginManager().registerEvents(new AdminGuiListener(adminGuiService), this);
         getServer().getPluginManager().registerEvents(new WeaponChoiceGuiListener(weaponChoiceGuiService), this);
+        getServer().getPluginManager().registerEvents(dashboardService, this);
 
         PluginCommand rank = getCommand("rank");
         if (rank != null) {
@@ -203,6 +209,10 @@ public final class TeamRanksPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (dashboardService != null) {
+            dashboardService.stopScheduler();
+            dashboardService.clearAll();
+        }
         if (tabListService != null) {
             tabListService.resetAll();
         }
@@ -285,6 +295,9 @@ public final class TeamRanksPlugin extends JavaPlugin {
         }
         if (tabListService != null) {
             tabListService.setConfig(pluginConfig);
+        }
+        if (dashboardService != null) {
+            dashboardService.setConfig(pluginConfig);
         }
     }
 
