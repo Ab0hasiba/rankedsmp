@@ -71,7 +71,8 @@ public final class AdminGuiService {
             new ToggleSetting(16, "announcements.rank-change.enabled", "Rank Announcements", Material.GOLDEN_APPLE, "Announce promotions & demotions"),
             new ToggleSetting(19, "announcements.rank-change.play-sound", "Rank Thunder Sound", Material.BELL, "Play thunder sound on rank changes"),
             new ToggleSetting(20, "abilities.enabled", "Weapon Abilities", Material.NETHERITE_SWORD, "Master switch for all 8 weapons"),
-            new ToggleSetting(21, "abilities.passives-for-all-ranked", "All-Ranked Passives", Material.ENCHANTED_BOOK, "All ranked teams get weapon passives")
+            new ToggleSetting(21, "abilities.passives-for-all-ranked", "All-Ranked Passives", Material.ENCHANTED_BOOK, "All ranked teams get weapon passives"),
+            new ToggleSetting(22, "abilities.team-choice.enabled", "Team Weapon Choice", Material.SMITHING_TABLE, "Each team owner picks one weapon")
     );
 
     private static final List<IntStepperSetting> STEPPERS = List.of(
@@ -82,7 +83,8 @@ public final class AdminGuiService {
             new IntStepperSetting(32, "points.environment-loss", "Environment Point Loss", Material.LAVA_BUCKET, 1, 5, 0, 10000, " pts"),
             new IntStepperSetting(33, "abilities.ultimate-base-cooldown-seconds", "Ultimate Cooldown Base", Material.ENDER_PEARL, 10, 30, 0, 3600, "s"),
             new IntStepperSetting(34, "hold-rewards.duration-seconds", "Hold Reward Timer", Material.CHEST, 3600, 21600, 10, 31536000, "s"),
-            new IntStepperSetting(37, "teleports.warmup-seconds", "Teleport Warm-up", Material.COMPASS, 1, 5, 0, 120, "s")
+            new IntStepperSetting(37, "teleports.warmup-seconds", "Teleport Warm-up", Material.COMPASS, 1, 5, 0, 120, "s"),
+            new IntStepperSetting(38, "abilities.team-choice.change-cooldown-seconds", "Weapon Change Timer", Material.ANVIL, 3600, 21600, -1, 31536000, "s")
     );
 
     private static final List<WeaponSlot> WEAPONS = List.of(
@@ -253,11 +255,16 @@ public final class AdminGuiService {
 
         for (IntStepperSetting s : STEPPERS) {
             int val = plugin.getConfig().getInt(s.path(), s.min());
+            String valueDisplay = (s.path().equals("abilities.team-choice.change-cooldown-seconds") && val < 0)
+                    ? "LOCKED (-1)"
+                    : (s.path().equals("abilities.team-choice.change-cooldown-seconds") && val == 0)
+                            ? "Anytime (0s)"
+                            : val + s.unit();
             String warn = (s.path().equals("teams.max-size") && val > 8)
                     ? "<red>Warning: >8 may unbalance buffs/wipes</red>"
                     : null;
             List<String> lore = new ArrayList<>();
-            lore.add("<gray>Value: <aqua>" + val + s.unit() + "</aqua>");
+            lore.add("<gray>Value: <aqua>" + valueDisplay + "</aqua>");
             lore.add("<dark_gray>" + s.path() + "</dark_gray>");
             if (warn != null) lore.add(warn);
             lore.add("<green>Left-click:</green> <gray>+" + s.step() + " (Shift: +" + s.shiftStep() + ")</gray>");
