@@ -9,17 +9,16 @@ import com.teamranks.core.WeaponAbilityState.WeaponType;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
-import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.RayTraceResult;
@@ -98,7 +97,7 @@ public final class WeaponAbilityService {
         long now = System.currentTimeMillis();
         for (Player p : Bukkit.getOnlinePlayers()) {
             UUID id = p.getUniqueId();
-            if (!hasPassiveAccess(id) && !hasUltimateAccess(id)) {
+            if (!hasAnyPassiveOrUltimateRank(id)) {
                 clearPlayer(p);
                 continue;
             }
@@ -120,6 +119,17 @@ public final class WeaponAbilityService {
 
     public boolean isSystemActive() {
         return cfg.enabled() && teams.isRunning();
+    }
+
+    private boolean hasAnyPassiveOrUltimateRank(UUID playerId) {
+        if (!isSystemActive()) return false;
+        Optional<Team> opt = teams.getTeamOf(playerId);
+        if (opt.isEmpty()) return false;
+        int rank = teams.getRank(opt.get().getId());
+        if (rank <= 0) return false;
+        return cfg.passivesApplyToAllUnlistedRanked()
+                || WeaponAbilityState.hasPassiveAccess(rank, cfg.passiveRanks(), cfg.ultimateRanks())
+                || WeaponAbilityState.hasUltimateAccess(rank, cfg.ultimateRanks());
     }
 
     public boolean hasUltimateAccess(UUID playerId) {
@@ -165,17 +175,6 @@ public final class WeaponAbilityService {
     }
 
     public boolean tryActivateUltimate(Player player) {
-        UUID id = player.getUniqueId();
-        if (!hasUltimateAccess(id)) {
-            return false;
-        }
-        long now = System.currentTimeMillis();
-        if (state.isOnCooldown(id, now)) {
-            long remSec = Math.max(1L, (state.getCooldownRemainingMillis(id, now) + 999L) / 1000L);
-            player.sendActionBar(messages.parse("<red>Ultimate on cooldown:</red> <yellow>" + remSec + "s</yellow>"));
-            return true;
-        }
-
         WeaponType main = classify(player.getInventory().getItemInMainHand().getType());
         WeaponType off = classify(player.getInventory().getItemInOffHand().getType());
         WeaponType chosen = (main != null && main != WeaponType.SHIELD) ? main
@@ -184,9 +183,35 @@ public final class WeaponAbilityService {
             return false;
         }
 
+        if (!cfg.enabled()) {
+            return false;
+        }
+        if (!teams.isRunning()) {
+            player.sendActionBar(messages.parse("<red>Start a mode first (<gold>/tr start points|wipe</gold>) to use abilities!</red>"));
+            return true;
+        }
+
+        UUID id = player.getUniqueId();
+        Optional<Team> teamOpt = teams.getTeamOf(id);
+        if (teamOpt.isEmpty()) {
+            player.sendActionBar(messages.parse("<red>Join a team to use weapon abilities!</red>"));
+            return true;
+        }
+        if (!hasUltimateAccess(id)) {
+            player.sendActionBar(messages.parse("<red>Ultimates require rank <yellow>" + cfg.ultimateRanks() + "</yellow>!</red>"));
+            return true;
+        }
+
+        long now = System.currentTimeMillis();
+        if (state.isOnCooldown(id, now)) {
+            long remSec = Math.max(1L, (state.getCooldownRemainingMillis(id, now) + 999L) / 1000L);
+            player.sendActionBar(messages.parse("<red>Ultimate on cooldown:</red> <yellow>" + remSec + "s</yellow>"));
+            return true;
+        }
+
         // Team weapon choice check (when enabled)
         if (cfg.teamChoiceEnabled()) {
-            WeaponType teamWeapon = teams.getTeamOf(id).map(Team::getChosenWeapon).orElse(null);
+            WeaponType teamWeapon = teamOpt.get().getChosenWeapon();
             if (teamWeapon == null) {
                 player.sendActionBar(messages.parse("<red>Your team owner must pick a weapon first: <gold>/tr weapon</gold></red>"));
                 return true;
@@ -204,10 +229,11 @@ public final class WeaponAbilityService {
         }
 
         if (!isUltimateEnabled(chosen)) {
-            return false;
+            player.sendActionBar(messages.parse("<red>" + chosen.name() + " ultimate is disabled in config.</red>"));
+            return true;
         }
 
-        int rosterSize = teams.getTeamOf(id).map(Team::getRosterSize).orElse(1);
+        int rosterSize = teamOpt.get().getRosterSize();
         long cooldownMs = WeaponAbilityState.computeCooldownMillis(
                 cfg.ultimateBaseCooldownSeconds(),
                 rosterSize,
@@ -269,6 +295,11 @@ public final class WeaponAbilityService {
         world.playSound(eye, Sound.ENTITY_BLAZE_SHOOT, 1.0f, 1.8f);
     }
 
+    /**
+     * Applies temporary ATTACK_SPEED and ATTACK_DAMAGE modifiers relative to the player's
+     * EFFECTIVE held-item attribute value (not baseValue 4.0!) so weapon modifiers never
+     * double-subtract or break attack cooldowns.
+     */
     public void applyHeldModifiers(Player player, long now) {
         AttributeInstance speed = player.getAttribute(Attribute.ATTACK_SPEED);
         AttributeInstance dmg = player.getAttribute(Attribute.ATTACK_DAMAGE);
@@ -279,27 +310,35 @@ public final class WeaponAbilityService {
 
         UUID id = player.getUniqueId();
         WeaponType held = classify(player.getInventory().getItemInMainHand().getType());
-        if (held == null || !hasPassiveAccess(id, held)) {
+        if (held == null) {
             return;
         }
+
+        // Effective attack speed INCLUDING the held weapon's own vanilla modifier
+        double effectiveSpeed = Math.max(0.1, speed.getValue());
 
         switch (held) {
             case SWORD -> {
                 if (state.isUltimateActive(id, WeaponType.SWORD, now) && cfg.swordUltimateEnabled()) {
-                    speed.addModifier(new AttributeModifier(speedModKey, cfg.swordUltimateAttackSpeedBonus(), AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+                    // Exact +50% on top of current sword attack speed (e.g. 1.6 -> 2.4)
+                    double bonus = effectiveSpeed * cfg.swordUltimateAttackSpeedBonus();
+                    speed.addModifier(new AttributeModifier(speedModKey, bonus, AttributeModifier.Operation.ADD_NUMBER));
                 }
             }
             case MACE -> {
                 if (state.isUltimateActive(id, WeaponType.MACE, now) && cfg.maceUltimateEnabled()) {
+                    // Remove attack cooldown bar completely
                     speed.addModifier(new AttributeModifier(speedModKey, 100.0, AttributeModifier.Operation.ADD_NUMBER));
-                } else if (cfg.macePassiveEnabled()) {
-                    speed.addModifier(new AttributeModifier(speedModKey, cfg.macePassiveAttackSpeedBonus(), AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+                } else if (hasPassiveAccess(id, WeaponType.MACE) && cfg.macePassiveEnabled()) {
+                    // Double effective attack speed (halves cooldown, e.g. 0.6 -> 1.2)
+                    double bonus = effectiveSpeed * cfg.macePassiveAttackSpeedBonus();
+                    speed.addModifier(new AttributeModifier(speedModKey, bonus, AttributeModifier.Operation.ADD_NUMBER));
                 }
             }
             case SPEAR -> {
-                if (cfg.spearPassiveEnabled()) {
-                    double base = speed.getBaseValue();
-                    double delta = cfg.spearPassiveTargetAttackSpeed() - base;
+                if (hasPassiveAccess(id, WeaponType.SPEAR) && cfg.spearPassiveEnabled()) {
+                    // Match target sword attack speed (1.6) relative to effectiveSpeed so it never drops to 0!
+                    double delta = cfg.spearPassiveTargetAttackSpeed() - effectiveSpeed;
                     if (Math.abs(delta) > 0.01) {
                         speed.addModifier(new AttributeModifier(speedModKey, delta, AttributeModifier.Operation.ADD_NUMBER));
                     }
@@ -342,7 +381,6 @@ public final class WeaponAbilityService {
     public void recalculateAllModifiers() {
         long now = System.currentTimeMillis();
         for (Player p : Bukkit.getOnlinePlayers()) {
-            // Clear any active ultimate that no longer matches the team's chosen weapon
             if (cfg.teamChoiceEnabled()) {
                 WeaponAbilityState.ActiveUltimate active = state.getActiveUltimate(p.getUniqueId(), now);
                 if (active != null) {

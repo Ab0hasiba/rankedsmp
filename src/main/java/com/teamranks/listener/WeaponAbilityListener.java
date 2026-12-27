@@ -4,6 +4,7 @@ import com.teamranks.config.AbilitiesConfig;
 import com.teamranks.core.WeaponAbilityState;
 import com.teamranks.core.WeaponAbilityState.WeaponType;
 import com.teamranks.service.WeaponAbilityService;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.AbstractArrow;
@@ -23,6 +24,7 @@ import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.CrossbowMeta;
 import org.bukkit.persistence.PersistentDataType;
@@ -31,8 +33,12 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -48,13 +54,17 @@ public final class WeaponAbilityListener implements Listener {
             PotionEffectType.BLINDNESS
     );
 
+    private final Plugin plugin;
     private final WeaponAbilityService abilities;
     private final NamespacedKey bowDebuffKey;
     private final NamespacedKey crossbowPassKey;
     private final NamespacedKey crossbowUltKey;
     private final Random random = new Random();
+    private final Set<UUID> shieldBypassGuard = new HashSet<>();
+    private final Map<UUID, Long> lastDashMillis = new HashMap<>();
 
     public WeaponAbilityListener(Plugin plugin, WeaponAbilityService abilities) {
+        this.plugin = plugin;
         this.abilities = abilities;
         this.bowDebuffKey = new NamespacedKey(plugin, "bow_debuff_arrow");
         this.crossbowPassKey = new NamespacedKey(plugin, "crossbow_passive_arrow");
@@ -64,17 +74,27 @@ public final class WeaponAbilityListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onSwapHand(PlayerSwapHandItemsEvent event) {
         Player player = event.getPlayer();
-        if (!player.isSneaking()) {
+        if (player.isSneaking() && abilities.tryActivateUltimate(player)) {
+            event.setCancelled(true);
             return;
         }
-        if (abilities.tryActivateUltimate(player)) {
-            event.setCancelled(true);
-        }
+        // Recompute held modifiers after the hand swap completes
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (player.isOnline()) {
+                abilities.applyHeldModifiers(player, System.currentTimeMillis());
+            }
+        });
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onItemHeld(PlayerItemHeldEvent event) {
-        abilities.applyHeldModifiers(event.getPlayer(), System.currentTimeMillis());
+        Player player = event.getPlayer();
+        // Schedule 1 tick later so PlayerInventory#getItemInMainHand() returns the NEW slot item!
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (player.isOnline()) {
+                abilities.applyHeldModifiers(player, System.currentTimeMillis());
+            }
+        });
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -86,17 +106,26 @@ public final class WeaponAbilityListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    /**
+     * NOTE: Do NOT set ignoreCancelled = true here! Paper pre-cancels PlayerInteractEvent
+     * for RIGHT_CLICK_AIR, which would silently drop Spear dash & Crossbow instant reload!
+     */
+    @EventHandler(priority = EventPriority.HIGH)
     public void onInteract(PlayerInteractEvent event) {
-        Player p = event.getPlayer();
-        long now = System.currentTimeMillis();
+        if (event.getHand() != EquipmentSlot.HAND) {
+            return;
+        }
         Action action = event.getAction();
         if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) {
             return;
         }
+        Player p = event.getPlayer();
+        long now = System.currentTimeMillis();
         ItemStack hand = p.getInventory().getItemInMainHand();
         WeaponType weapon = WeaponAbilityService.classify(hand.getType());
-        if (weapon == null) return;
+        if (weapon == null) {
+            return;
+        }
 
         AbilitiesConfig cfg = abilities.getConfig();
         UUID id = p.getUniqueId();
@@ -104,7 +133,11 @@ public final class WeaponAbilityListener implements Listener {
         // Spear Ultimate: Lunge III dash forward with no cooldown for 10s
         if (weapon == WeaponType.SPEAR && cfg.spearUltimateEnabled()
                 && abilities.getState().isUltimateActive(id, WeaponType.SPEAR, now)) {
-            abilities.performSpearDash(p);
+            long last = lastDashMillis.getOrDefault(id, 0L);
+            if (now - last >= 150L) { // Tiny anti-double-packet guard (still feels instant/no cooldown)
+                lastDashMillis.put(id, now);
+                abilities.performSpearDash(p);
+            }
             return;
         }
 
@@ -177,6 +210,11 @@ public final class WeaponAbilityListener implements Listener {
         long now = System.currentTimeMillis();
         AbilitiesConfig cfg = abilities.getConfig();
 
+        // Guard against recursive shield-bypass damage call
+        if (event.getEntity() instanceof Player p && shieldBypassGuard.contains(p.getUniqueId())) {
+            return;
+        }
+
         // Block stunned attackers
         if (event.getDamager() instanceof Player stunned && abilities.getState().isStunned(stunned.getUniqueId(), now)) {
             event.setCancelled(true);
@@ -206,10 +244,17 @@ public final class WeaponAbilityListener implements Listener {
             }
             if (arrow.getPersistentDataContainer().has(crossbowPassKey, PersistentDataType.BYTE) && cfg.crossbowPassiveEnabled()) {
                 if (event.getEntity() instanceof Player victim && victim.isBlocking()) {
-                    // Bypass blocking reduction by delivering unblocked damage directly
+                    // Bypass blocking reduction while preserving shooter attribution/knockback
                     double raw = event.getDamage();
                     event.setCancelled(true);
-                    victim.damage(raw);
+                    UUID vid = victim.getUniqueId();
+                    if (shieldBypassGuard.add(vid)) {
+                        try {
+                            victim.damage(raw, shooter);
+                        } finally {
+                            shieldBypassGuard.remove(vid);
+                        }
+                    }
                 }
             }
             return;
@@ -223,17 +268,18 @@ public final class WeaponAbilityListener implements Listener {
             return;
         }
         WeaponType held = WeaponAbilityService.classify(attacker.getInventory().getItemInMainHand().getType());
-        if (held == null || !abilities.hasPassiveAccess(atkId, held)) {
+        if (held == null) {
             return;
         }
 
+        boolean hasPassive = abilities.hasPassiveAccess(atkId, held);
         boolean naturalCrit = event.isCritical();
         double dmg = event.getDamage();
 
         switch (held) {
             case SWORD -> {
                 boolean ult = abilities.getState().isUltimateActive(atkId, WeaponType.SWORD, now) && cfg.swordUltimateEnabled();
-                boolean comboCrit = cfg.swordPassiveEnabled() && abilities.getState().recordSwordHitAndShouldForceCrit(
+                boolean comboCrit = hasPassive && cfg.swordPassiveEnabled() && abilities.getState().recordSwordHitAndShouldForceCrit(
                         atkId, now, cfg.swordComboHits(), Math.round(cfg.swordComboMaxGapSeconds() * 1000.0)
                 );
                 dmg = WeaponAbilityState.applyCritMultiplier(dmg, naturalCrit, ult || comboCrit, cfg.forcedCritMultiplier());
@@ -242,10 +288,9 @@ public final class WeaponAbilityListener implements Listener {
             case AXE -> {
                 if (naturalCrit) {
                     if (abilities.getState().isUltimateActive(atkId, WeaponType.AXE, now) && cfg.axeUltimateEnabled()) {
-                        // Replace vanilla 1.5x crit with configured axe ultimate crit multiplier (default 2x)
                         event.setDamage((dmg / 1.5) * cfg.axeUltimateCritMultiplier());
                     }
-                    if (cfg.axePassiveEnabled() && event.getEntity() instanceof Player target) {
+                    if (hasPassive && cfg.axePassiveEnabled() && event.getEntity() instanceof Player target) {
                         if (abilities.getState().recordAxeCritAndShouldStun(atkId, cfg.axeCritsForStun())) {
                             abilities.getState().stun(target.getUniqueId(), now, Math.round(cfg.axeStunDurationSeconds() * 1000.0));
                         }
@@ -253,7 +298,7 @@ public final class WeaponAbilityListener implements Listener {
                 }
             }
             case TRIDENT -> {
-                if (cfg.tridentPassiveEnabled()) {
+                if (hasPassive && cfg.tridentPassiveEnabled()) {
                     dmg = Math.max(dmg, cfg.tridentPassiveMeleeDamage());
                     if (event.getEntity() instanceof Player target && cfg.tridentShieldDisableTicks() > 0) {
                         target.setCooldown(Material.SHIELD, cfg.tridentShieldDisableTicks());
@@ -299,10 +344,12 @@ public final class WeaponAbilityListener implements Listener {
     @EventHandler
     public void onDeath(PlayerDeathEvent event) {
         abilities.clearPlayer(event.getEntity());
+        lastDashMillis.remove(event.getEntity().getUniqueId());
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         abilities.clearPlayer(event.getPlayer());
+        lastDashMillis.remove(event.getPlayer().getUniqueId());
     }
 }
