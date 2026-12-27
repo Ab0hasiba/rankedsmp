@@ -2,6 +2,7 @@ package com.teamranks.listener;
 
 import com.teamranks.service.BuffService;
 import com.teamranks.service.RewardService;
+import com.teamranks.service.TabListService;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -35,6 +36,7 @@ public final class BuffListener implements Listener {
     private final Plugin plugin;
     private final BuffService buffs;
     private final RewardService rewards;
+    private TabListService tabList;
     private final Set<UUID> potionReentryGuard = new HashSet<>();
 
     public BuffListener(Plugin plugin, BuffService buffs, RewardService rewards) {
@@ -43,10 +45,17 @@ public final class BuffListener implements Listener {
         this.rewards = rewards;
     }
 
+    public void setTabListService(TabListService tabList) {
+        this.tabList = tabList;
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         buffs.applyHealth(event.getPlayer());
         rewards.deliverPendingOnJoin(event.getPlayer());
+        if (tabList != null) {
+            tabList.refreshPlayer(event.getPlayer());
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

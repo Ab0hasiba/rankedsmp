@@ -77,7 +77,7 @@ public final class TeamService {
         this.onRosterOrRankChange = onRosterOrRankChange == null ? (() -> {}) : onRosterOrRankChange;
     }
 
-    private void notifyChanged() {
+    public void notifyChanged() {
         onRosterOrRankChange.run();
     }
 
@@ -491,6 +491,7 @@ public final class TeamService {
         }
         team.setName(newName);
         saveAsync();
+        notifyChanged();
         return SimpleResult.SUCCESS;
     }
 
@@ -513,6 +514,7 @@ public final class TeamService {
         if (tag.length() > config.maxTagLength()) return SimpleResult.INVALID_VALUE;
         team.setTag(tag);
         saveAsync();
+        notifyChanged();
         return SimpleResult.SUCCESS;
     }
 
@@ -523,6 +525,7 @@ public final class TeamService {
         if (!team.isOwner(ownerId)) return SimpleResult.NOT_OWNER;
         team.setColor(color);
         saveAsync();
+        notifyChanged();
         return SimpleResult.SUCCESS;
     }
 

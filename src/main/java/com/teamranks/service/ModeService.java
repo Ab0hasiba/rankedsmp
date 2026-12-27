@@ -36,6 +36,7 @@ public final class ModeService {
     private final CombatService combat;
     private final AnnouncementService announcements;
     private RewardService rewards;
+    private TabListService tabList;
     private final RepeatKillTracker repeatKills = new RepeatKillTracker();
     private final PointsWipeTracker pointsWipes = new PointsWipeTracker();
     private final RankChangeAnnouncer rankAnnouncer = new RankChangeAnnouncer();
@@ -67,6 +68,16 @@ public final class ModeService {
 
     public void setRewardService(RewardService rewards) {
         this.rewards = rewards;
+    }
+
+    public void setTabListService(TabListService tabList) {
+        this.tabList = tabList;
+    }
+
+    private void refreshTab() {
+        if (tabList != null) {
+            tabList.refreshAll();
+        }
     }
 
     public void setConfig(PluginConfig config, Messages messages) {
@@ -148,6 +159,7 @@ public final class ModeService {
             rewards.clearAllTimers();
             rewards.syncTimersWithCurrentRanks();
         }
+        refreshTab();
         return true;
     }
 
@@ -160,6 +172,7 @@ public final class ModeService {
             rewards.pauseAll();
         }
         teams.saveAsync();
+        refreshTab();
     }
 
     public void resetMode() {
@@ -178,6 +191,7 @@ public final class ModeService {
             rewards.clearAllTimers();
         }
         teams.saveAsync();
+        refreshTab();
     }
 
     public boolean setTeamPoints(UUID teamId, int newPoints) {
@@ -194,6 +208,7 @@ public final class ModeService {
         if (rewards != null) {
             rewards.syncTimersWithCurrentRanks();
         }
+        refreshTab();
         if (teams.isRunning() && teams.getActiveMode() == GameMode.POINTS) {
             flushPointsRankAnnouncements(true);
         }
@@ -315,6 +330,7 @@ public final class ModeService {
         if (rewards != null) {
             rewards.syncTimersWithCurrentRanks();
         }
+        refreshTab();
         announceWipeAndPendingRanks(atk.getName(), def.getName());
     }
 
@@ -387,6 +403,7 @@ public final class ModeService {
         if (rewards != null) {
             rewards.syncTimersWithCurrentRanks();
         }
+        refreshTab();
 
         if (triggeredWipe && killerTeam != null) {
             announceWipeAndPendingRanks(killerTeam.getName(), victimTeam.getName());

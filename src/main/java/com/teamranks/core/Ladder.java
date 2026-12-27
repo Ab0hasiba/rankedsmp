@@ -62,6 +62,17 @@ public final class Ladder {
     }
 
     /**
+     * Computes a non-negative tab list sort weight so rank #1 appears above rank #2,
+     * and unranked teams (rank <= 0) appear at the bottom (weight 0).
+     */
+    public static int tabListOrder(int rank) {
+        if (rank <= 0) {
+            return 0;
+        }
+        return Math.max(1, 10_000 - rank);
+    }
+
+    /**
      * Adds a team at the bottom of the ladder.
      */
     public void addTeam(Team team) {

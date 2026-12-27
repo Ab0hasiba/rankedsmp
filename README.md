@@ -33,6 +33,13 @@ sizeFactor = 1 / (1 + 0.25 × (rosterSize − 1))
 - Never permanently enchants or mutates items; ally/teammate hits do not trigger abilities.
 - Full per-weapon settings live under `abilities:` in `config.yml`.
 
+## Tab Menu Display
+Built-in (no TAB plugin required) and configurable under `tab:` in `config.yml`:
+- Shows each player's team rank, tag, color, and (in Points mode) team points in the player list.
+- Sorts players by team rank (`#1` at the top, unranked at the bottom) using `setPlayerListOrder`.
+- Includes a header showing the current mode and a footer listing the top teams (toggleable via `tab.header-footer.enabled`).
+- Updates live on join, rank changes, roster changes, team rename/tag/color updates, mode start/stop/reset, and `/tr reload`.
+
 ## Commands
 - **Alias:** `/team` is registered as an alias for `/tr`.
 - **Player:** `create`, `invite`, `accept`, `join`, `leave`, `kick` (admin/owner), `disband` (owner), `open`, `ban`, `unban`, `promote`, `demote`, `setowner`, `name`, `description`, `tag`, `color`, `title`, `list`, `info [team|player]`, `top`, `rank [team]`, `chat`, `allychat`, `ally`, `neutral`, `pvp`, `home`, `sethome`, `delhome`, `warp`, `warps`, `setwarp`, `delwarp`, `echest`, `chest claim|remove|removeall`, `bal`, `baltop`, `deposit`, `withdraw`, `storage`, `claim`, `help`.

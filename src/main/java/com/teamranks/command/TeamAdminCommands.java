@@ -93,6 +93,7 @@ final class TeamAdminCommands {
                 Team t = Team.create(args[2], owner.getUniqueId(), 0);
                 teams.getLadder().addTeam(t);
                 teams.saveAsync();
+                teams.notifyChanged();
                 sender.sendMessage(msg.raw("<green>Created team <gold>" + t.getName() + "</gold>.</green>"));
             }
             case "disband" -> {
@@ -105,6 +106,7 @@ final class TeamAdminCommands {
                 teams.getLadder().removeTeam(t.getId());
                 teams.getAlliances().removeTeam(t.getId());
                 teams.saveAsync();
+                teams.notifyChanged();
                 sender.sendMessage(msg.raw("<green>Force-disbanded <gold>" + t.getName() + "</gold>.</green>"));
             }
             case "join" -> {
@@ -118,6 +120,7 @@ final class TeamAdminCommands {
                     return;
                 }
                 teams.saveAsync();
+                teams.notifyChanged();
                 sender.sendMessage(msg.raw("<green>Added <yellow>" + args[3] + "</yellow> to <gold>" + opt.get().getName() + "</gold>.</green>"));
             }
             case "leave" -> {
@@ -133,6 +136,7 @@ final class TeamAdminCommands {
                     teams.getLadder().removeMember(t.getId(), target.getUniqueId());
                 }
                 teams.saveAsync();
+                teams.notifyChanged();
                 sender.sendMessage(msg.raw("<green>Removed <yellow>" + args[2] + "</yellow> from <gold>" + t.getName() + "</gold>.</green>"));
             }
             case "invite" -> {
@@ -164,6 +168,7 @@ final class TeamAdminCommands {
                 if (opt.isEmpty()) { msg.send(sender, "team-not-found", Map.of("team", args[2])); return; }
                 opt.get().setName(args[3]);
                 teams.saveAsync();
+                teams.notifyChanged();
                 sender.sendMessage(msg.raw("<green>Renamed team to <gold>" + args[3] + "</gold>.</green>"));
             }
             case "description", "tag", "color" -> {
@@ -175,6 +180,7 @@ final class TeamAdminCommands {
                 else if (sub.equals("tag")) opt.get().setTag(val);
                 else opt.get().setColor(args[3].toLowerCase(Locale.ROOT));
                 teams.saveAsync();
+                teams.notifyChanged();
                 sender.sendMessage(msg.raw("<green>Updated " + sub + " for <gold>" + opt.get().getName() + "</gold>.</green>"));
             }
             case "title" -> {
@@ -283,6 +289,7 @@ final class TeamAdminCommands {
                     t.setPoints(0);
                 }
                 teams.saveAsync();
+                teams.notifyChanged();
                 sender.sendMessage(msg.raw("<green>Purged points for all teams.</green>"));
             }
             case "hologram" -> {

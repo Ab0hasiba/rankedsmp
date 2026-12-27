@@ -101,4 +101,14 @@ class LadderAndCooldownTest {
         assertFalse(tracker.isOnCooldown(p, 6000L));
         assertEquals(0L, tracker.getRemainingMillis(p, 6000L));
     }
+
+    @Test
+    void tabListOrderSortsHigherRanksFirstAndUnrankedLast() {
+        assertTrue(Ladder.tabListOrder(1) > Ladder.tabListOrder(2));
+        assertTrue(Ladder.tabListOrder(2) > Ladder.tabListOrder(10));
+        assertTrue(Ladder.tabListOrder(10) > Ladder.tabListOrder(0));
+        assertEquals(0, Ladder.tabListOrder(0));
+        assertEquals(0, Ladder.tabListOrder(-1));
+        assertEquals(1, Ladder.tabListOrder(99999));
+    }
 }

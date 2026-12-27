@@ -234,3 +234,24 @@ abilities:
       duration-seconds: 10.0
       lunge-level: 3
       dash-impulse: 1.35
+
+tab:
+  # Show team ranks next to player names in the TAB menu (built-in, no extra plugin required).
+  enabled: true
+  # Sort players in the TAB menu by team rank (#1 at the top, unranked at the bottom).
+  sort-by-rank: true
+  # In Points mode, include the team's points in the TAB entry.
+  show-points: true
+  # Format for ranked players when points are hidden (Wipe mode or show-points: false).
+  # Placeholders: {rank}, {team}, {tag}, {color}, {points}, {player}
+  format: "<dark_gray>[<{color}>#{rank}</{color}>]</dark_gray> <{color}>{tag}</{color}> <white>{player}</white>"
+  # Format for ranked players in Points mode when show-points is true.
+  format-with-points: "<dark_gray>[<{color}>#{rank}</{color}>]</dark_gray> <{color}>{tag}</{color}> <white>{player}</white> <dark_gray>(<aqua>{points}</aqua>)</dark_gray>"
+  # Format for players without a team (or unranked).
+  unranked-format: "<gray>{player}</gray>"
+  header-footer:
+    # Show a top-teams summary in the TAB header and footer.
+    enabled: true
+    header: "<gold><bold>TeamRanks</bold></gold> <dark_gray>|</dark_gray> <gray>{mode}</gray>"
+    # Number of top teams shown in the TAB footer (0 to hide the list).
+    top-teams: 5

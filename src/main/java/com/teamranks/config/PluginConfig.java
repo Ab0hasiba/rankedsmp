@@ -63,7 +63,16 @@ public record PluginConfig(
         List<Integer> extraSlotsByRank,
         long holdRewardDurationSeconds,
         String storageGuiTitle,
-        String echestGuiTitle
+        String echestGuiTitle,
+        boolean tabEnabled,
+        boolean tabSortByRank,
+        boolean tabShowPoints,
+        String tabFormat,
+        String tabFormatWithPoints,
+        String tabUnrankedFormat,
+        boolean tabHeaderFooterEnabled,
+        String tabHeader,
+        int tabFooterTopTeams
 ) {
 
     public long getCommandCooldown(String subcommand) {
@@ -184,6 +193,19 @@ public record PluginConfig(
         String guiTitle = cfg.getString("storage.gui-title", "<gold>TeamRanks Storage</gold>");
         String echestTitle = cfg.getString("storage.echest-title", "<dark_purple>Team Ender Chest</dark_purple>");
 
+        boolean tabEnabled = cfg.getBoolean("tab.enabled", true);
+        boolean tabSortByRank = cfg.getBoolean("tab.sort-by-rank", true);
+        boolean tabShowPoints = cfg.getBoolean("tab.show-points", true);
+        String tabFormat = cfg.getString("tab.format",
+                "<dark_gray>[<{color}>#{rank}</{color}>]</dark_gray> <{color}>{tag}</{color}> <white>{player}</white>");
+        String tabFormatWithPoints = cfg.getString("tab.format-with-points",
+                "<dark_gray>[<{color}>#{rank}</{color}>]</dark_gray> <{color}>{tag}</{color}> <white>{player}</white> <dark_gray>(<aqua>{points}</aqua>)</dark_gray>");
+        String tabUnrankedFormat = cfg.getString("tab.unranked-format", "<gray>{player}</gray>");
+        boolean tabHeaderFooterEnabled = cfg.getBoolean("tab.header-footer.enabled", true);
+        String tabHeader = cfg.getString("tab.header-footer.header",
+                "<gold><bold>TeamRanks</bold></gold> <dark_gray>|</dark_gray> <gray>{mode}</gray>");
+        int tabFooterTopTeams = requireInt(cfg, "tab.header-footer.top-teams", 5, 0, 20, logger);
+
         return new PluginConfig(
                 maxTeamSize,
                 rejoinCooldown,
@@ -234,7 +256,16 @@ public record PluginConfig(
                 List.copyOf(extraSlots),
                 holdDuration,
                 guiTitle,
-                echestTitle
+                echestTitle,
+                tabEnabled,
+                tabSortByRank,
+                tabShowPoints,
+                tabFormat,
+                tabFormatWithPoints,
+                tabUnrankedFormat,
+                tabHeaderFooterEnabled,
+                tabHeader,
+                tabFooterTopTeams
         );
     }
 
