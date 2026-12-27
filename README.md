@@ -43,7 +43,7 @@ Built-in (no TAB plugin required) and configurable under `tab:` in `config.yml`:
 ## Commands
 - **Alias:** `/team` is registered as an alias for `/tr`.
 - **Player:** `create`, `invite`, `accept`, `join`, `leave`, `kick` (admin/owner), `disband` (owner), `open`, `ban`, `unban`, `promote`, `demote`, `setowner`, `name`, `description`, `tag`, `color`, `title`, `list`, `info [team|player]`, `top`, `rank [team]`, `chat`, `allychat`, `ally`, `neutral`, `pvp`, `home`, `sethome`, `delhome`, `warp`, `warps`, `setwarp`, `delwarp`, `echest`, `chest claim|remove|removeall`, `bal`, `baltop`, `deposit`, `withdraw`, `storage`, `claim`, `help`.
-- **Admin (`teamranks.admin`):** `/rank set <team> <rank>`, `/rank start`, `/tr start <wipe|points>`, `/tr stop`, `/tr reset`, `/tr setrank`, `/tr setpoints`, `/tr reload`, and `/tr admin <subcommand>`.
+- **Admin (`teamranks.admin`):** `/tr admin gui` (4-page management & config GUI), `/rank set <team> <rank>`, `/rank start`, `/tr start <wipe|points>`, `/tr stop`, `/tr reset`, `/tr setrank`, `/tr setpoints`, `/tr reload`, and `/tr admin <subcommand>`.
 
 ## Version & Test Checklist
 

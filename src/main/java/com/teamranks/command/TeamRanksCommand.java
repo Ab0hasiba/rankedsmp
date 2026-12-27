@@ -7,6 +7,7 @@ import com.teamranks.core.GameMode;
 import com.teamranks.core.Team;
 import com.teamranks.core.TeamRole;
 import com.teamranks.integration.IntegrationService;
+import com.teamranks.service.AdminGuiService;
 import com.teamranks.service.AnnouncementService;
 import com.teamranks.service.ChatService;
 import com.teamranks.service.ChestClaimService;
@@ -67,6 +68,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
             ModeService modes,
             RewardService rewards,
             IntegrationService integrations,
+            AdminGuiService adminGui,
             AnnouncementService announcements,
             CommandPolicyService policy
     ) {
@@ -83,7 +85,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
         this.policy = policy;
         this.social = new TeamSocialCommands(plugin, teams, chat, announcements, policy);
         this.world = new TeamWorldCommands(plugin, teams, teleports, echests, claims, economy, policy);
-        this.admin = new TeamAdminCommands(plugin, teams, chat, claims, echests, modes, integrations);
+        this.admin = new TeamAdminCommands(plugin, teams, chat, claims, echests, modes, integrations, adminGui);
     }
 
     @Override

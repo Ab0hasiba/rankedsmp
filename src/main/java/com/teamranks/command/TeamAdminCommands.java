@@ -5,6 +5,7 @@ import com.teamranks.config.Messages;
 import com.teamranks.core.Team;
 import com.teamranks.core.TeamRole;
 import com.teamranks.integration.IntegrationService;
+import com.teamranks.service.AdminGuiService;
 import com.teamranks.service.ChatService;
 import com.teamranks.service.ChestClaimService;
 import com.teamranks.service.ModeService;
@@ -29,7 +30,7 @@ import java.util.UUID;
 final class TeamAdminCommands {
 
     static final List<String> SUBCOMMANDS = List.of(
-            "create", "disband", "join", "leave", "invite", "promote", "demote", "setowner",
+            "gui", "create", "disband", "join", "leave", "invite", "promote", "demote", "setowner",
             "rename", "description", "tag", "color", "title", "home", "sethome", "delhome",
             "warp", "delwarp", "chest", "echest", "money", "points", "setrank", "tp", "spy",
             "purge", "hologram", "reload", "version"
@@ -42,6 +43,7 @@ final class TeamAdminCommands {
     private final TeamEnderChestService echests;
     private final ModeService modes;
     private final IntegrationService integrations;
+    private final AdminGuiService gui;
 
     TeamAdminCommands(
             TeamRanksPlugin plugin,
@@ -50,7 +52,8 @@ final class TeamAdminCommands {
             ChestClaimService claims,
             TeamEnderChestService echests,
             ModeService modes,
-            IntegrationService integrations
+            IntegrationService integrations,
+            AdminGuiService gui
     ) {
         this.plugin = plugin;
         this.teams = teams;
@@ -59,6 +62,7 @@ final class TeamAdminCommands {
         this.echests = echests;
         this.modes = modes;
         this.integrations = integrations;
+        this.gui = gui;
     }
 
     void handle(CommandSender sender, String[] args, Messages msg) {
@@ -72,6 +76,10 @@ final class TeamAdminCommands {
         }
         String sub = args[1].toLowerCase(Locale.ROOT);
         switch (sub) {
+            case "gui" -> {
+                if (!(sender instanceof Player p)) { msg.send(sender, "player-only"); return; }
+                gui.openMain(p);
+            }
             case "reload" -> {
                 plugin.reloadPluginConfig();
                 msg.send(sender, "reloaded");
