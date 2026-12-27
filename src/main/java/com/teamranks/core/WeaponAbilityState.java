@@ -53,6 +53,29 @@ public final class WeaponAbilityState {
     }
 
     /**
+     * Checks whether a team owner can choose or change their team's weapon.
+     * Always allows picking the very first weapon (currentWeapon == null).
+     * If cooldownSeconds < 0, changing after first pick is locked (admin-only).
+     */
+    public static boolean canChangeTeamWeapon(
+            WeaponType currentWeapon,
+            long lastChangedAtMillis,
+            long nowMillis,
+            long cooldownSeconds
+    ) {
+        if (currentWeapon == null) {
+            return true;
+        }
+        if (cooldownSeconds < 0) {
+            return false;
+        }
+        if (cooldownSeconds == 0) {
+            return true;
+        }
+        return nowMillis - lastChangedAtMillis >= cooldownSeconds * 1000L;
+    }
+
+    /**
      * Shared ultimate cooldown: baseSeconds * (1 + penalty * (rosterSize - 1)).
      */
     public static long computeCooldownMillis(double baseSeconds, int rosterSize, double penalty) {

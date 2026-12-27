@@ -1,5 +1,6 @@
 package com.teamranks.service;
 
+import com.teamranks.config.AbilitiesConfig;
 import com.teamranks.config.PluginConfig;
 import com.teamranks.core.AllianceState;
 import com.teamranks.core.CooldownTracker;
@@ -7,6 +8,7 @@ import com.teamranks.core.GameMode;
 import com.teamranks.core.Ladder;
 import com.teamranks.core.Team;
 import com.teamranks.core.TeamRole;
+import com.teamranks.core.WeaponAbilityState;
 import com.teamranks.storage.CooldownDataStore;
 import com.teamranks.storage.TeamDataStore;
 
@@ -611,5 +613,57 @@ public final class TeamService {
     public enum BanResult { SUCCESS, NOT_IN_TEAM, NOT_AUTHORIZED, CANNOT_TARGET_SELF, ROSTER_LOCKED, ROLE_TOO_HIGH }
     public enum RoleChangeResult { SUCCESS, NOT_IN_TEAM, NOT_OWNER, NOT_IN_YOUR_TEAM, INVALID_TRANSITION }
     public enum SimpleResult { SUCCESS, NOT_IN_TEAM, NOT_OWNER, NOT_AUTHORIZED, INVALID_VALUE, ALREADY_EXISTS, TARGET_NOT_FOUND }
+    public WeaponChoiceResult chooseWeapon(UUID ownerId, WeaponAbilityState.WeaponType weapon, AbilitiesConfig abilCfg) {
+        Optional<Team> opt = ladder.getTeamOfPlayer(ownerId);
+        if (opt.isEmpty()) return WeaponChoiceResult.NOT_IN_TEAM;
+        Team team = opt.get();
+        if (!team.isOwner(ownerId)) return WeaponChoiceResult.NOT_OWNER;
+        if (weapon == team.getChosenWeapon()) return WeaponChoiceResult.ALREADY_SELECTED;
+
+        long now = System.currentTimeMillis();
+        if (!WeaponAbilityState.canChangeTeamWeapon(
+                team.getChosenWeapon(),
+                team.getWeaponChangedAtMillis(),
+                now,
+                abilCfg.teamChoiceChangeCooldownSeconds()
+        )) {
+            return abilCfg.teamChoiceChangeCooldownSeconds() < 0
+                    ? WeaponChoiceResult.LOCKED
+                    : WeaponChoiceResult.ON_COOLDOWN;
+        }
+        if (!abilCfg.teamChoiceAllowDuplicates()) {
+            for (Team other : ladder.getOrderedTeams()) {
+                if (!other.getId().equals(team.getId()) && other.getChosenWeapon() == weapon) {
+                    return WeaponChoiceResult.WEAPON_TAKEN;
+                }
+            }
+        }
+        team.setChosenWeapon(weapon);
+        team.setWeaponChangedAtMillis(now);
+        saveAsync();
+        notifyChanged();
+        return WeaponChoiceResult.SUCCESS;
+    }
+
+    public boolean adminSetWeapon(UUID teamId, WeaponAbilityState.WeaponType weapon) {
+        Optional<Team> opt = ladder.getById(teamId);
+        if (opt.isEmpty()) return false;
+        Team team = opt.get();
+        team.setChosenWeapon(weapon);
+        team.setWeaponChangedAtMillis(weapon == null ? 0L : System.currentTimeMillis());
+        saveAsync();
+        notifyChanged();
+        return true;
+    }
+
+    public long getWeaponChangeCooldownRemainingSeconds(Team team, AbilitiesConfig abilCfg) {
+        if (team == null || team.getChosenWeapon() == null || abilCfg.teamChoiceChangeCooldownSeconds() <= 0) {
+            return 0L;
+        }
+        long remMs = (team.getWeaponChangedAtMillis() + abilCfg.teamChoiceChangeCooldownSeconds() * 1000L) - System.currentTimeMillis();
+        return remMs <= 0L ? 0L : (remMs + 999L) / 1000L;
+    }
+
     public enum AllianceResult { SUCCESS, NOT_IN_TEAM, NOT_OWNER, TEAM_NOT_FOUND, SELF_TEAM, ALREADY_IN_STATE, LIMIT_REACHED }
+    public enum WeaponChoiceResult { SUCCESS, NOT_IN_TEAM, NOT_OWNER, ALREADY_SELECTED, ON_COOLDOWN, LOCKED, WEAPON_TAKEN }
 }

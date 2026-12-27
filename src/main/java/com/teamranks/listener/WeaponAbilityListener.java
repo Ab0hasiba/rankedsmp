@@ -133,12 +133,12 @@ public final class WeaponAbilityListener implements Listener {
         long now = System.currentTimeMillis();
         WeaponType weapon = WeaponAbilityService.classify(event.getBow() == null ? null : event.getBow().getType());
 
-        if (weapon == WeaponType.BOW && abilities.hasPassiveAccess(id) && cfg.bowPassiveEnabled()) {
+        if (weapon == WeaponType.BOW && abilities.hasPassiveAccess(id, WeaponType.BOW) && cfg.bowPassiveEnabled()) {
             if (abilities.getState().recordBowShotAndShouldDebuff(id, cfg.bowShotsForDebuff())) {
                 arrow.getPersistentDataContainer().set(bowDebuffKey, PersistentDataType.BYTE, (byte) 1);
             }
         } else if (weapon == WeaponType.CROSSBOW) {
-            if (abilities.hasPassiveAccess(id) && cfg.crossbowPassiveEnabled()) {
+            if (abilities.hasPassiveAccess(id, WeaponType.CROSSBOW) && cfg.crossbowPassiveEnabled()) {
                 arrow.getPersistentDataContainer().set(crossbowPassKey, PersistentDataType.BYTE, (byte) 1);
             }
             if (abilities.getState().isUltimateActive(id, WeaponType.CROSSBOW, now) && cfg.crossbowUltimateEnabled()) {
@@ -222,12 +222,8 @@ public final class WeaponAbilityListener implements Listener {
         if (event.getEntity() instanceof Player tp && abilities.areAlliesOrTeammates(atkId, tp.getUniqueId())) {
             return;
         }
-        if (!abilities.hasPassiveAccess(atkId)) {
-            return;
-        }
-
         WeaponType held = WeaponAbilityService.classify(attacker.getInventory().getItemInMainHand().getType());
-        if (held == null) {
+        if (held == null || !abilities.hasPassiveAccess(atkId, held)) {
             return;
         }
 
@@ -295,7 +291,7 @@ public final class WeaponAbilityListener implements Listener {
         }
 
         // Shield Passive: 20% less damage while shield is disabled (on cooldown)
-        if (cfg.shieldPassiveEnabled() && abilities.hasPassiveAccess(id) && defender.getCooldown(Material.SHIELD) > 0) {
+        if (cfg.shieldPassiveEnabled() && abilities.hasPassiveAccess(id, WeaponType.SHIELD) && defender.getCooldown(Material.SHIELD) > 0) {
             event.setDamage(event.getDamage() * (1.0 - cfg.shieldPassiveDamageReduction()));
         }
     }

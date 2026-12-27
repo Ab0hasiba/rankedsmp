@@ -6,6 +6,7 @@ import com.teamranks.config.PluginConfig;
 import com.teamranks.core.GameMode;
 import com.teamranks.core.Team;
 import com.teamranks.core.TeamRole;
+import com.teamranks.core.WeaponAbilityState;
 import com.teamranks.integration.IntegrationService;
 import com.teamranks.service.AdminGuiService;
 import com.teamranks.service.AnnouncementService;
@@ -19,6 +20,7 @@ import com.teamranks.service.StorageService;
 import com.teamranks.service.TeamEnderChestService;
 import com.teamranks.service.TeamService;
 import com.teamranks.service.TeleportService;
+import com.teamranks.service.WeaponChoiceGuiService;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
@@ -55,6 +57,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
     private final StorageService storage;
     private final ModeService modes;
     private final RewardService rewards;
+    private final WeaponChoiceGuiService weaponPicker;
 
     public TeamRanksCommand(
             TeamRanksPlugin plugin,
@@ -69,6 +72,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
             RewardService rewards,
             IntegrationService integrations,
             AdminGuiService adminGui,
+            WeaponChoiceGuiService weaponPicker,
             AnnouncementService announcements,
             CommandPolicyService policy
     ) {
@@ -81,6 +85,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
         this.storage = storage;
         this.modes = modes;
         this.rewards = rewards;
+        this.weaponPicker = weaponPicker;
         this.announcements = announcements;
         this.policy = policy;
         this.social = new TeamSocialCommands(plugin, teams, chat, announcements, policy);
@@ -106,6 +111,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
             case "top" -> handleTop(sender, msg);
             case "info" -> handleInfo(sender, args, msg);
             case "admin" -> admin.handle(sender, args, msg);
+            case "weapon" -> handleWeapon(sender, args, msg);
             case "storage" -> {
                 if (!(sender instanceof Player p)) { msg.send(sender, "player-only"); return true; }
                 if (!policy.checkPermission(p, "teamranks.cmd.storage", msg)) return true;
@@ -538,6 +544,30 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage(msg.parse("<gray>Hold reward in:</gray> <yellow>" + Messages.formatDuration(remSec) + "</yellow>"));
             }
         }
+        String weaponLabel = team.getChosenWeapon() == null ? "Not chosen" : team.getChosenWeapon().name();
+        sender.sendMessage(msg.parse("<gray>Weapon:</gray> <gold>" + weaponLabel + "</gold>"));
+    }
+
+    private void handleWeapon(CommandSender sender, String[] args, Messages msg) {
+        if (!(sender instanceof Player p)) {
+            msg.send(sender, "player-only");
+            return;
+        }
+        if (!policy.checkPermission(p, "teamranks.cmd.weapon", msg)) {
+            return;
+        }
+        if (args.length < 2) {
+            weaponPicker.open(p);
+            return;
+        }
+        WeaponAbilityState.WeaponType weapon;
+        try {
+            weapon = WeaponAbilityState.WeaponType.valueOf(args[1].toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            p.sendMessage(msg.raw("<red>Usage: /tr weapon [sword|axe|trident|shield|bow|crossbow|mace|spear]</red>"));
+            return;
+        }
+        weaponPicker.select(p, weapon);
     }
 
     private void sendHelp(CommandSender sender, Messages msg) {
@@ -550,6 +580,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(msg.parse("<yellow>/tr disband</yellow> <gray>- Disband your team (owner)</gray>"));
         sender.sendMessage(msg.parse("<yellow>/tr top</yellow> <gray>- View team rankings</gray>"));
         sender.sendMessage(msg.parse("<yellow>/tr info [team|player]</yellow> <gray>- View team details</gray>"));
+        sender.sendMessage(msg.parse("<yellow>/tr weapon [type]</yellow> <gray>- Choose your team's weapon (owner)</gray>"));
         if (sender.hasPermission(ADMIN_PERM)) {
             sender.sendMessage(msg.parse("<red>/rank set <team> <rank> | /rank start</red> <gray>- Manual/random ranks</gray>"));
             sender.sendMessage(msg.parse("<red>/tr admin <subcommand> | reload</red>"));
@@ -583,7 +614,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
                     "top", "info", "list", "rank", "chat", "allychat", "ally", "neutral", "pvp",
                     "home", "sethome", "delhome", "warp", "warps", "setwarp", "delwarp",
                     "echest", "chest", "bal", "baltop", "deposit", "withdraw",
-                    "storage", "claim", "help"
+                    "storage", "claim", "weapon", "help"
             ));
             if (sender.hasPermission(ADMIN_PERM)) {
                 subs.addAll(List.of("admin", "start", "stop", "reset", "setrank", "setpoints", "reload"));
@@ -608,6 +639,7 @@ public final class TeamRanksCommand implements CommandExecutor, TabCompleter {
                     yield filterPrefix(members, args[1]);
                 }
                 case "info", "setrank", "setpoints" -> filterPrefix(teamNames(), args[1]);
+                case "weapon" -> filterPrefix(List.of("sword", "axe", "trident", "shield", "bow", "crossbow", "mace", "spear"), args[1]);
                 case "start" -> sender.hasPermission(ADMIN_PERM)
                         ? filterPrefix(List.of("wipe", "points"), args[1])
                         : List.of();

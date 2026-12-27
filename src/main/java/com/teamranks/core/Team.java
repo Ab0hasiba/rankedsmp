@@ -34,6 +34,8 @@ public final class Team {
     private double balance;
     private TeamLocation home;
     private final Map<String, TeamWarp> warps = new LinkedHashMap<>();
+    private WeaponAbilityState.WeaponType chosenWeapon;
+    private long weaponChangedAtMillis;
 
     public Team(UUID id, String name, UUID leaderId, Set<UUID> initialMembers, int points) {
         this(id, name, "", "", "gold", false, false, leaderId, initialMembers,
@@ -339,8 +341,24 @@ public final class Team {
         return Collections.unmodifiableMap(warps);
     }
 
+    public WeaponAbilityState.WeaponType getChosenWeapon() {
+        return chosenWeapon;
+    }
+
+    public void setChosenWeapon(WeaponAbilityState.WeaponType chosenWeapon) {
+        this.chosenWeapon = chosenWeapon;
+    }
+
+    public long getWeaponChangedAtMillis() {
+        return weaponChangedAtMillis;
+    }
+
+    public void setWeaponChangedAtMillis(long weaponChangedAtMillis) {
+        this.weaponChangedAtMillis = Math.max(0L, weaponChangedAtMillis);
+    }
+
     public Team copy() {
-        return new Team(
+        Team clone = new Team(
                 id,
                 name,
                 description,
@@ -358,5 +376,8 @@ public final class Team {
                 home,
                 new LinkedHashMap<>(warps)
         );
+        clone.chosenWeapon = this.chosenWeapon;
+        clone.weaponChangedAtMillis = this.weaponChangedAtMillis;
+        return clone;
     }
 }

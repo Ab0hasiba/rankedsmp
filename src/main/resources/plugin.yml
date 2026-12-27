@@ -52,6 +52,7 @@ permissions:
       teamranks.admin.purge: true
       teamranks.admin.hologram: true
       teamranks.admin.gui: true
+      teamranks.admin.weapon: true
       teamranks.admin.version: true
   teamranks.cmd.create: { default: true }
   teamranks.cmd.invite: { default: true }
@@ -96,3 +97,4 @@ permissions:
   teamranks.cmd.withdraw: { default: true }
   teamranks.cmd.storage: { default: true }
   teamranks.cmd.claim: { default: true }
+  teamranks.cmd.weapon: { default: true }

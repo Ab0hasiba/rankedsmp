@@ -7,6 +7,7 @@ import com.teamranks.core.Team;
 import com.teamranks.core.TeamLocation;
 import com.teamranks.core.TeamRole;
 import com.teamranks.core.TeamWarp;
+import com.teamranks.core.WeaponAbilityState;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -117,10 +118,20 @@ public final class TeamDataStore {
                         }
                     }
 
-                    teams.add(new Team(
+                    Team loadedTeam = new Team(
                             id, name, description, tag, color, open, pvp,
                             ownerId, members, roles, titles, bans, points, balance, home, warps
-                    ));
+                    );
+                    String weaponStr = tSec.getString("weapon");
+                    if (weaponStr != null && !weaponStr.isBlank()) {
+                        try {
+                            loadedTeam.setChosenWeapon(WeaponAbilityState.WeaponType.valueOf(weaponStr.trim().toUpperCase()));
+                        } catch (IllegalArgumentException e) {
+                            logger.warning("Skipping invalid weapon '" + weaponStr + "' for team " + name);
+                        }
+                    }
+                    loadedTeam.setWeaponChangedAtMillis(tSec.getLong("weapon-changed-at", 0L));
+                    teams.add(loadedTeam);
                 } catch (IllegalArgumentException e) {
                     logger.warning("Skipping invalid team entry '" + key + "': " + e.getMessage());
                 }
@@ -175,6 +186,8 @@ public final class TeamDataStore {
             yaml.set(base + ".pvp", team.isPvpEnabled());
             yaml.set(base + ".points", team.getPoints());
             yaml.set(base + ".balance", team.getBalance());
+            yaml.set(base + ".weapon", team.getChosenWeapon() == null ? null : team.getChosenWeapon().name());
+            yaml.set(base + ".weapon-changed-at", team.getWeaponChangedAtMillis());
 
             List<String> memberIds = new ArrayList<>(team.getRosterSize());
             for (UUID m : team.getMembers()) {

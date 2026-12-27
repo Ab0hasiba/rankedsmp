@@ -149,6 +149,15 @@ abilities:
   ultimate-base-cooldown-seconds: 120.0
   # Forced crit multiplier (never stacks with a natural crit).
   forced-crit-multiplier: 1.5
+  team-choice:
+    # Require each team owner to choose ONE weapon via /tr weapon.
+    enabled: true
+    # If true, restricts both passives and ultimates to the team's chosen weapon (false = ultimates only).
+    restrict-passives: true
+    # Allow multiple teams to pick the same weapon (false = unique per team).
+    allow-duplicates: true
+    # Seconds before the team owner can switch weapons again (0 = anytime, -1 = locked after first pick).
+    change-cooldown-seconds: 86400
 
   sword:
     passive:

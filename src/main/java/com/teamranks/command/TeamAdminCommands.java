@@ -4,6 +4,7 @@ import com.teamranks.TeamRanksPlugin;
 import com.teamranks.config.Messages;
 import com.teamranks.core.Team;
 import com.teamranks.core.TeamRole;
+import com.teamranks.core.WeaponAbilityState;
 import com.teamranks.integration.IntegrationService;
 import com.teamranks.service.AdminGuiService;
 import com.teamranks.service.ChatService;
@@ -30,7 +31,7 @@ import java.util.UUID;
 final class TeamAdminCommands {
 
     static final List<String> SUBCOMMANDS = List.of(
-            "gui", "create", "disband", "join", "leave", "invite", "promote", "demote", "setowner",
+            "gui", "weapon", "create", "disband", "join", "leave", "invite", "promote", "demote", "setowner",
             "rename", "description", "tag", "color", "title", "home", "sethome", "delhome",
             "warp", "delwarp", "chest", "echest", "money", "points", "setrank", "tp", "spy",
             "purge", "hologram", "reload", "version"
@@ -79,6 +80,29 @@ final class TeamAdminCommands {
             case "gui" -> {
                 if (!(sender instanceof Player p)) { msg.send(sender, "player-only"); return; }
                 gui.openMain(p);
+            }
+            case "weapon" -> {
+                if (args.length < 4) {
+                    sender.sendMessage(msg.raw("<red>Usage: /tr admin weapon <team> <sword|axe|trident|shield|bow|crossbow|mace|spear|none></red>"));
+                    return;
+                }
+                Optional<Team> opt = teams.getTeamByName(args[2]);
+                if (opt.isEmpty()) { msg.send(sender, "team-not-found", Map.of("team", args[2])); return; }
+                String wName = args[3].toUpperCase(Locale.ROOT);
+                WeaponAbilityState.WeaponType parsed;
+                if (wName.equals("NONE") || wName.equals("CLEAR")) {
+                    parsed = null;
+                } else {
+                    try {
+                        parsed = WeaponAbilityState.WeaponType.valueOf(wName);
+                    } catch (IllegalArgumentException e) {
+                        sender.sendMessage(msg.raw("<red>Unknown weapon: " + args[3] + "</red>"));
+                        return;
+                    }
+                }
+                teams.adminSetWeapon(opt.get().getId(), parsed);
+                String label = parsed == null ? "NONE" : parsed.name();
+                sender.sendMessage(msg.raw("<green>Set <gold>" + opt.get().getName() + "</gold> weapon to <yellow>" + label + "</yellow>.</green>"));
             }
             case "reload" -> {
                 plugin.reloadPluginConfig();

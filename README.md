@@ -27,6 +27,7 @@ sizeFactor = 1 / (1 + 0.25 × (rosterSize − 1))
 - **Extra storage slots (`/tr storage`):** `baseSlots[rank] × sizeFactor` (nearest row of 9; defaults `54,54,54,45,45,36,27,27,18,18`; take-only when shrunk)
 
 ## Weapon Abilities (Phase 9.5)
+- **Team weapon choice:** Each team owner chooses **one** weapon via **`/tr weapon`** (opens a picker GUI) or **`/tr weapon <type>`** (admin override: `/tr admin weapon <team> <type|none>`). Configurable under `abilities.team-choice:` in `config.yml` (default: restricts both passives & ultimates, 24h switch cooldown, duplicates allowed).
 - **Ultimates:** rank `#1` by default (configurable `abilities.ultimate-ranks`). Activated with **sneak + swap-hands (`F`)**.
 - **Passives:** all ranked teams by default (configurable). Teams with ultimates keep passives.
 - **Shared ultimate cooldown:** `120s × (1 + 0.25 × (rosterSize − 1))` shown on the action bar.

@@ -82,4 +82,33 @@ class WeaponAbilityStateTest {
         assertTrue(state.isUltimateActive(p, WeaponAbilityState.WeaponType.SHIELD, 15_999L));
         assertFalse(state.isUltimateActive(p, WeaponAbilityState.WeaponType.SHIELD, 16_000L));
     }
+
+    @Test
+    void teamWeaponChoiceCooldownAndLockingWork() {
+        // First pick is always allowed regardless of cooldown/lock
+        assertTrue(WeaponAbilityState.canChangeTeamWeapon(null, 0L, 1000L, -1L));
+        assertTrue(WeaponAbilityState.canChangeTeamWeapon(null, 0L, 1000L, 86400L));
+
+        // Locked (-1) blocks changes after first pick
+        assertFalse(WeaponAbilityState.canChangeTeamWeapon(WeaponAbilityState.WeaponType.SWORD, 1000L, 999_999_999L, -1L));
+
+        // Cooldown 0 allows anytime
+        assertTrue(WeaponAbilityState.canChangeTeamWeapon(WeaponAbilityState.WeaponType.SWORD, 1000L, 1001L, 0L));
+
+        // 24h cooldown blocks before elapsed and allows at/after
+        long t0 = 5_000L;
+        assertFalse(WeaponAbilityState.canChangeTeamWeapon(WeaponAbilityState.WeaponType.AXE, t0, t0 + 86_399_999L, 86400L));
+        assertTrue(WeaponAbilityState.canChangeTeamWeapon(WeaponAbilityState.WeaponType.AXE, t0, t0 + 86_400_000L, 86400L));
+    }
+
+    @Test
+    void teamCopyPreservesChosenWeaponAndTimestamp() {
+        Team team = Team.create("Alpha", UUID.randomUUID(), 100);
+        team.setChosenWeapon(WeaponAbilityState.WeaponType.TRIDENT);
+        team.setWeaponChangedAtMillis(123456L);
+
+        Team copy = team.copy();
+        assertEquals(WeaponAbilityState.WeaponType.TRIDENT, copy.getChosenWeapon());
+        assertEquals(123456L, copy.getWeaponChangedAtMillis());
+    }
 }

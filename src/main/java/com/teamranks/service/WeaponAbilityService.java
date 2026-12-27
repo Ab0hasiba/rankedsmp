@@ -130,6 +130,12 @@ public final class WeaponAbilityService {
         return WeaponAbilityState.hasUltimateAccess(rank, cfg.ultimateRanks());
     }
 
+    public boolean hasUltimateAccess(UUID playerId, WeaponType weapon) {
+        if (!hasUltimateAccess(playerId)) return false;
+        if (!cfg.teamChoiceEnabled()) return true;
+        return teams.getTeamOf(playerId).map(t -> t.getChosenWeapon() == weapon).orElse(false);
+    }
+
     public boolean hasPassiveAccess(UUID playerId) {
         if (!isSystemActive()) return false;
         Optional<Team> opt = teams.getTeamOf(playerId);
@@ -140,6 +146,12 @@ public final class WeaponAbilityService {
             return true;
         }
         return WeaponAbilityState.hasPassiveAccess(rank, cfg.passiveRanks(), cfg.ultimateRanks());
+    }
+
+    public boolean hasPassiveAccess(UUID playerId, WeaponType weapon) {
+        if (!hasPassiveAccess(playerId)) return false;
+        if (!cfg.teamChoiceEnabled() || !cfg.teamChoiceRestrictPassives()) return true;
+        return teams.getTeamOf(playerId).map(t -> t.getChosenWeapon() == weapon).orElse(false);
     }
 
     public boolean areAlliesOrTeammates(UUID a, UUID b) {
@@ -170,6 +182,19 @@ public final class WeaponAbilityService {
                 : (main == WeaponType.SHIELD || off == WeaponType.SHIELD ? WeaponType.SHIELD : null);
         if (chosen == null) {
             return false;
+        }
+
+        // Team weapon choice check (when enabled)
+        if (cfg.teamChoiceEnabled()) {
+            WeaponType teamWeapon = teams.getTeamOf(id).map(Team::getChosenWeapon).orElse(null);
+            if (teamWeapon == null) {
+                player.sendActionBar(messages.parse("<red>Your team owner must pick a weapon first: <gold>/tr weapon</gold></red>"));
+                return true;
+            }
+            if (teamWeapon != chosen) {
+                player.sendActionBar(messages.parse("<red>Your team's weapon is <gold>" + teamWeapon.name() + "</gold>!</red>"));
+                return true;
+            }
         }
 
         // Sword ultimate dual-wield requirement
@@ -254,7 +279,7 @@ public final class WeaponAbilityService {
 
         UUID id = player.getUniqueId();
         WeaponType held = classify(player.getInventory().getItemInMainHand().getType());
-        if (held == null || !hasPassiveAccess(id)) {
+        if (held == null || !hasPassiveAccess(id, held)) {
             return;
         }
 
@@ -317,6 +342,16 @@ public final class WeaponAbilityService {
     public void recalculateAllModifiers() {
         long now = System.currentTimeMillis();
         for (Player p : Bukkit.getOnlinePlayers()) {
+            // Clear any active ultimate that no longer matches the team's chosen weapon
+            if (cfg.teamChoiceEnabled()) {
+                WeaponAbilityState.ActiveUltimate active = state.getActiveUltimate(p.getUniqueId(), now);
+                if (active != null) {
+                    WeaponType teamWeapon = teams.getTeamOf(p.getUniqueId()).map(Team::getChosenWeapon).orElse(null);
+                    if (teamWeapon != active.weapon()) {
+                        state.clearUltimate(p.getUniqueId());
+                    }
+                }
+            }
             applyHeldModifiers(p, now);
         }
     }

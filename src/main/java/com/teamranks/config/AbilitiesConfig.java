@@ -15,6 +15,10 @@ public record AbilitiesConfig(
         boolean passivesApplyToAllUnlistedRanked,
         double ultimateBaseCooldownSeconds,
         double forcedCritMultiplier,
+        boolean teamChoiceEnabled,
+        boolean teamChoiceRestrictPassives,
+        boolean teamChoiceAllowDuplicates,
+        long teamChoiceChangeCooldownSeconds,
         // Sword
         boolean swordPassiveEnabled,
         int swordComboHits,
@@ -91,6 +95,10 @@ public record AbilitiesConfig(
                 cfg.getBoolean(b + "passives-for-all-ranked", true),
                 Math.max(0.0, cfg.getDouble(b + "ultimate-base-cooldown-seconds", 120.0)),
                 Math.max(1.0, cfg.getDouble(b + "forced-crit-multiplier", 1.5)),
+                cfg.getBoolean(b + "team-choice.enabled", true),
+                cfg.getBoolean(b + "team-choice.restrict-passives", true),
+                cfg.getBoolean(b + "team-choice.allow-duplicates", true),
+                cfg.getLong(b + "team-choice.change-cooldown-seconds", 86400L),
                 // Sword
                 cfg.getBoolean(b + "sword.passive.enabled", true),
                 Math.max(1, cfg.getInt(b + "sword.passive.combo-hits", 3)),
