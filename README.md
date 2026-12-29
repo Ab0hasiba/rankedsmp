@@ -65,4 +65,4 @@ Built-in (no TAB plugin required) and configurable under `tab:` in `config.yml`:
 - Chest claims block non-team open, break, hopper drain, and explosions
 - 24h hold rewards restart on rank change, survive restart, and pay once
 - All 8 weapon passives & ultimates (sneak + `F`, action bar cooldown, zero leftover modifiers/enchants)
-- Wipe and promotion/demotion thunder sound played across all worlds (sound only, combined when both fire)
+- Wipe and promotion/demotion thunder sound played across all worlds (sound only, combined when both fire).
